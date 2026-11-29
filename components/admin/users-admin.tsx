@@ -70,17 +70,17 @@ function Forbidden() {
   )
 }
 
-function StatusPill({ disabled }: { disabled: boolean }) {
+function StatusPill({ active }: { active: boolean }) {
   return (
     <span
       className={cn(
         'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
-        disabled
-          ? 'border-destructive/30 bg-destructive/10 text-destructive'
-          : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+        active
+          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+          : 'border-destructive/30 bg-destructive/10 text-destructive'
       )}
     >
-      {disabled ? 'ปิดใช้งาน' : 'ใช้งานอยู่'}
+      {active ? 'ใช้งานอยู่' : 'ปิดใช้งาน'}
     </span>
   )
 }
@@ -264,8 +264,8 @@ function EditUserForm({
     setPending(true)
     setError(null)
     try {
-      const updated = await updateUser(user.id, { disabled: !user.disabled })
-      toast.success(updated.disabled ? 'ปิดใช้งานบัญชีแล้ว' : 'เปิดใช้งานบัญชีแล้ว')
+      const updated = await updateUser(user.id, { is_active: !user.is_active })
+      toast.success(updated.is_active ? 'เปิดใช้งานบัญชีแล้ว' : 'ปิดใช้งานบัญชีแล้ว')
       onUpdated(updated)
       onClose()
     } catch (err) {
@@ -305,13 +305,13 @@ function EditUserForm({
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-sm font-medium">สถานะบัญชี</p>
-            <p className="text-xs text-muted-foreground">{user.disabled ? 'ปิดใช้งานอยู่' : 'ใช้งานอยู่'}</p>
+            <p className="text-xs text-muted-foreground">{user.is_active ? 'ใช้งานอยู่' : 'ปิดใช้งานอยู่'}</p>
           </div>
-          <StatusPill disabled={user.disabled} />
+          <StatusPill active={user.is_active} />
         </div>
         {confirmDisable ? (
           <div className="mt-3 grid gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm">
-            <p>{user.disabled ? `เปิดใช้งาน ${user.email} อีกครั้ง?` : `ปิดใช้งาน ${user.email}? บัญชีนี้จะเข้าสู่ระบบไม่ได้`}</p>
+            <p>{user.is_active ? `ปิดใช้งาน ${user.email}? บัญชีนี้จะเข้าสู่ระบบไม่ได้` : `เปิดใช้งาน ${user.email} อีกครั้ง?`}</p>
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => setConfirmDisable(false)}>ยกเลิก</Button>
               <Button type="button" variant="destructive" size="sm" disabled={pending} onClick={() => void applyAccess()}>
@@ -321,8 +321,8 @@ function EditUserForm({
             </div>
           </div>
         ) : (
-          <Button type="button" variant={user.disabled ? 'outline' : 'destructive'} className="mt-3" disabled={pending || isSelf} onClick={() => setConfirmDisable(true)}>
-            {user.disabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}
+          <Button type="button" variant={user.is_active ? 'destructive' : 'outline'} className="mt-3" disabled={pending || isSelf} onClick={() => setConfirmDisable(true)}>
+            {user.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
           </Button>
         )}
         {isSelf ? <p className="mt-2 text-xs text-muted-foreground">ไม่สามารถปิดใช้งานบัญชีของตัวเองได้</p> : null}
@@ -386,7 +386,7 @@ export function UsersAdmin() {
 
   const rows = users ?? []
   const adminCount = rows.filter((item) => item.role === 'ADMIN').length
-  const disabledCount = rows.filter((item) => item.disabled).length
+  const inactiveCount = rows.filter((item) => !item.is_active).length
 
   return (
     <div className="mx-auto grid max-w-6xl gap-6">
@@ -414,7 +414,7 @@ export function UsersAdmin() {
         {[
           { label: 'ทั้งหมด', value: users ? String(rows.length) : '—' },
           { label: 'ผู้ดูแล', value: users ? String(adminCount) : '—' },
-          { label: 'ปิดใช้งาน', value: users ? String(disabledCount) : '—' },
+          { label: 'ปิดใช้งาน', value: users ? String(inactiveCount) : '—' },
         ].map((stat) => (
           <div key={stat.label} className="rounded-2xl border border-primary/15 bg-card/70 px-4 py-3 shadow-[0_18px_40px_-28px_color-mix(in_oklch,var(--foreground)_40%,transparent)]">
             <p className="text-[11px] tracking-wide text-muted-foreground uppercase">{stat.label}</p>
@@ -462,7 +462,7 @@ export function UsersAdmin() {
                     </td>
                     <td className="px-4 py-3">{displayName(item.name, '—')}</td>
                     <td className="px-4 py-3"><RoleBadge role={item.role} /></td>
-                    <td className="px-4 py-3"><StatusPill disabled={item.disabled} /></td>
+                    <td className="px-4 py-3"><StatusPill active={item.is_active} /></td>
                     <td className="px-4 py-3 text-muted-foreground">{formatWhen(item.created_at)}</td>
                     <td className="px-4 py-3 text-muted-foreground">{formatWhen(item.last_login_at)}</td>
                     <td className="px-4 py-3 text-right">
@@ -492,7 +492,7 @@ export function UsersAdmin() {
                   </div>
                   <RoleBadge role={item.role} />
                 </div>
-                <div className="mt-3"><StatusPill disabled={item.disabled} /></div>
+                <div className="mt-3"><StatusPill active={item.is_active} /></div>
                 <dl className="mt-3 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                   <div><dt>สร้างเมื่อ</dt><dd className="text-foreground">{formatWhen(item.created_at)}</dd></div>
                   <div><dt>เข้าใช้ล่าสุด</dt><dd className="text-foreground">{formatWhen(item.last_login_at)}</dd></div>

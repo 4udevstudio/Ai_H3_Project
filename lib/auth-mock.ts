@@ -24,7 +24,7 @@ interface MockRecord {
   email: string
   name: string | null
   role: Role
-  disabled: boolean
+  is_active: boolean
   password: string
   created_at: string
   last_login_at: string | null
@@ -44,7 +44,7 @@ function seedUsers(): MockRecord[] {
       email: 'admin@studio.local',
       name: 'มินตรา แอดมิน',
       role: 'ADMIN',
-      disabled: false,
+      is_active: true,
       password: 'studio-admin',
       created_at: '2026-01-12T02:30:00.000Z',
       last_login_at: '2026-11-26T07:05:00.000Z',
@@ -54,7 +54,7 @@ function seedUsers(): MockRecord[] {
       email: 'editor@studio.local',
       name: 'ภาคิน ผู้ตัดต่อ',
       role: 'USER',
-      disabled: false,
+      is_active: true,
       password: 'studio-user',
       created_at: '2026-03-02T04:15:00.000Z',
       last_login_at: '2026-11-20T01:40:00.000Z',
@@ -64,7 +64,7 @@ function seedUsers(): MockRecord[] {
       email: 'guest@studio.local',
       name: 'แขกรับเชิญ',
       role: 'USER',
-      disabled: true,
+      is_active: false,
       password: 'studio-guest',
       created_at: '2026-06-18T11:00:00.000Z',
       last_login_at: null,
@@ -106,7 +106,7 @@ function toAdminUser(user: MockRecord): AdminUser {
     email: user.email,
     name: user.name,
     role: user.role,
-    disabled: user.disabled,
+    is_active: user.is_active,
     created_at: user.created_at,
     last_login_at: user.last_login_at,
   }
@@ -126,7 +126,7 @@ export function mockLogin(email: string, password: string): AuthUser {
   if (!user || user.password !== password) {
     fail(401, 'invalid_credentials', loginErrorCopy('invalid_credentials').title)
   }
-  if (user.disabled) fail(403, 'account_disabled', loginErrorCopy('account_disabled').title)
+  if (!user.is_active) fail(403, 'account_disabled', loginErrorCopy('account_disabled').title)
   user.last_login_at = new Date().toISOString()
   store.sessionUserId = user.id
   writeStore(store)
@@ -142,7 +142,7 @@ export function mockLogout() {
 export function mockMe(): AuthUser | null {
   const store = readStore()
   const user = store.users.find((item) => item.id === store.sessionUserId)
-  if (!user || user.disabled) return null
+  if (!user || !user.is_active) return null
   return toAuthUser(user)
 }
 
@@ -182,7 +182,7 @@ export function mockCreateUser(input: CreateUserInput): AdminUser {
     email,
     name: input.name?.trim() ? input.name.trim() : null,
     role: input.role,
-    disabled: false,
+    is_active: true,
     password: input.password,
     created_at: new Date().toISOString(),
     last_login_at: null,
@@ -200,7 +200,7 @@ export function mockUpdateUser(id: string, patch: UpdateUserInput): AdminUser {
   const user = store.users.find((item) => item.id === id)
   if (!user) fail(404, 'not_found', 'ไม่พบบัญชีนี้')
   const demotesSelf = patch.role !== undefined && patch.role !== 'ADMIN' && session.id === user.id
-  const disablesSelf = patch.disabled === true && session.id === user.id
+  const disablesSelf = patch.is_active === false && session.id === user.id
   if (demotesSelf || disablesSelf) {
     fail(400, 'cannot_change_own_access', adminErrorCopy(400, 'cannot_change_own_access'))
   }
@@ -209,7 +209,7 @@ export function mockUpdateUser(id: string, patch: UpdateUserInput): AdminUser {
   }
   if (patch.name !== undefined) user.name = patch.name.trim() ? patch.name.trim() : null
   if (patch.role !== undefined && isRole(patch.role)) user.role = patch.role
-  if (patch.disabled !== undefined) user.disabled = patch.disabled
+  if (patch.is_active !== undefined) user.is_active = patch.is_active
   if (patch.password !== undefined) user.password = patch.password
   writeStore(store)
   return toAdminUser(user)

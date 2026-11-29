@@ -58,7 +58,7 @@ function normalizeAdminUser(value: unknown): AdminUser {
   const row = value as Partial<AdminUser>
   return {
     ...base,
-    disabled: Boolean(row.disabled),
+    is_active: row.is_active !== false,
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     last_login_at: typeof row.last_login_at === 'string' ? row.last_login_at : null,
   }

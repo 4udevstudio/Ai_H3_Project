@@ -13,7 +13,7 @@ export interface AdminUser {
   email: string
   name: string | null
   role: Role
-  disabled: boolean
+  is_active: boolean
   created_at: string
   last_login_at: string | null
 }
@@ -28,7 +28,7 @@ export interface CreateUserInput {
 export interface UpdateUserInput {
   name?: string
   role?: Role
-  disabled?: boolean
+  is_active?: boolean
   password?: string
 }
 
