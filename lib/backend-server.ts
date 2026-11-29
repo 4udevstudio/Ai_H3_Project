@@ -1,15 +1,21 @@
 /**
  * The only server-side client for the stateless FastAPI compute service.
  *
- * Requests use BACKEND_URL (default http://127.0.0.1:8000).
- * When INTERNAL_API_SECRET is set, every call sends X-Internal-Secret.
- * When an acting user is passed, the call also sends X-User-Id.
+ * Requests use BACKEND_INTERNAL_URL (fallback BACKEND_URL, default http://127.0.0.1:8000).
+ * BACKEND_INTERNAL_SECRET is mandatory (INTERNAL_API_SECRET is the legacy name).
+ * Every call sends X-Internal-Secret, and X-User-Id plus X-User-Role when a user is passed.
  * Browser media URLs are built separately in lib/files.ts.
  */
 
-export type BackendUser = { id: string; role?: string } | null | undefined
+export type BackendUser = { id: string; role?: string | null } | null | undefined
 
 const DEFAULT_COMPUTE_URL = 'http://127.0.0.1:8000'
+
+export function internalBaseUrl(): string {
+  const fromEnv = (process.env.BACKEND_INTERNAL_URL || process.env.BACKEND_URL || '').trim()
+  if (fromEnv) return fromEnv.replace(/\/+$/, '')
+  return DEFAULT_COMPUTE_URL
+}
 
 /** script-to-scenes talks to ComfyUI Gemma and can take several minutes. */
 export const SCRIPT_TO_SCENES_TIMEOUT_MS = 300_000
@@ -88,9 +94,7 @@ export interface ComputeJobSnapshot {
 }
 
 export function computeBaseUrl(): string {
-  const fromEnv = (process.env.BACKEND_URL ?? '').trim()
-  if (fromEnv) return fromEnv.replace(/\/+$/, '')
-  return DEFAULT_COMPUTE_URL
+  return internalBaseUrl()
 }
 
 function stripEmpty<T extends Record<string, unknown>>(body: T): T {
@@ -119,7 +123,7 @@ function errorMessage(data: { detail?: unknown; error?: unknown }, fallback: str
 }
 
 export function requireInternalSecret(): string {
-  const secret = (process.env.INTERNAL_API_SECRET ?? '').trim()
+  const secret = (process.env.BACKEND_INTERNAL_SECRET || process.env.INTERNAL_API_SECRET || '').trim()
   if (!secret) {
     throw new ComputeConnectionError('INTERNAL_API_SECRET is not set')
   }
@@ -132,6 +136,13 @@ export function withBackendHeaders(init: RequestInit | undefined, user: BackendU
   if (user?.id) headers.set('X-User-Id', user.id)
   if (user?.role) headers.set('X-User-Role', user.role)
   return { ...init, headers }
+}
+
+export async function backendFetch(path: string, init: RequestInit | undefined, user?: BackendUser): Promise<Response> {
+  return fetch(`${internalBaseUrl()}${path}`, {
+    ...withBackendHeaders(init, user),
+    cache: 'no-store',
+  })
 }
 
 async function computeFetch<T>(

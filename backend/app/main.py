@@ -12,6 +12,7 @@ Description:
     - รองรับ LLM idle watchdog ถ้าไฟล์ llm_service มีฟังก์ชันนี้
 """
 import asyncio
+import hashlib
 import hmac
 import os
 from contextlib import asynccontextmanager
@@ -93,11 +94,13 @@ app = FastAPI(
 async def require_internal_secret(request: Request, call_next):
     if request.method == "GET" and request.url.path == "/health":
         return await call_next(request)
-    secret = os.environ.get("INTERNAL_API_SECRET", "").strip()
+    secret = (os.environ.get("BACKEND_INTERNAL_SECRET") or os.environ.get("INTERNAL_API_SECRET") or "").strip()
     if not secret:
         return JSONResponse(status_code=503, content={"error": "internal_api_secret_unset"})
     provided = request.headers.get("x-internal-secret", "")
-    if not provided or not hmac.compare_digest(provided.encode(), secret.encode()):
+    left = hashlib.sha256(provided.encode()).digest()
+    right = hashlib.sha256(secret.encode()).digest()
+    if not provided or not hmac.compare_digest(left, right):
         return JSONResponse(status_code=401, content={"error": "unauthorized"})
     return await call_next(request)
 

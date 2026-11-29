@@ -42,7 +42,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
 }
 
-import { BACKEND_URL } from '@/lib/backend'
+import { backendFetch } from '@/lib/backend-server'
 
 export async function DELETE(
   req: NextRequest,
@@ -64,12 +64,16 @@ export async function DELETE(
     const errors: string[] = []
     for (const p of pathsToDelete) {
       try {
-        const res = await fetch(`${BACKEND_URL}/api/media/delete`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: p }),
-          signal: AbortSignal.timeout(10000),
-        })
+        const res = await backendFetch(
+          '/api/media/delete',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: p }),
+            signal: AbortSignal.timeout(10000),
+          },
+          user
+        )
         if (!res.ok) {
           const text = await res.text().catch(() => '')
           errors.push(`${p}: HTTP ${res.status} ${text}`)

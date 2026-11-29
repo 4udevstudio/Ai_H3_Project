@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Start FastAPI on 127.0.0.1:8000 and the Next.js production server on 0.0.0.0:3000.
+# ComfyUI must be started with --listen 127.0.0.1. Neither API is published.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,9 +50,9 @@ echo "========================================"
 echo "  ReelFire"
 echo "  Web:      http://localhost:3000"
 echo "  LAN:      http://${LAN_IP}:3000"
-echo "  Backend:  http://127.0.0.1:8000"
+echo "  Backend:  http://127.0.0.1:8000 (local only)"
 echo "  Swagger:  http://127.0.0.1:8000/docs"
-echo "  ComfyUI must be listening on port 8188"
+echo "  ComfyUI:  start with --listen 127.0.0.1 --port 8188"
 echo "========================================"
 
 # shellcheck disable=SC1091

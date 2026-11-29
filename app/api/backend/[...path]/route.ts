@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { AuthError, requireUser } from '@/lib/auth'
+import { classifyProxyPath, isUnsafeProxyPath, normalizeProxyPath } from '@/lib/backend-proxy'
 import { computeBaseUrl, withBackendHeaders } from '@/lib/backend-server'
 
-const FORWARD = ['content-type', 'accept', 'range']
-const RESPONSE = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control']
+const FORWARD = ['content-type', 'content-length', 'accept', 'accept-language', 'range']
+const RESPONSE = [
+  'content-type',
+  'content-length',
+  'content-range',
+  'accept-ranges',
+  'content-disposition',
+  'cache-control',
+  'etag',
+  'last-modified',
+]
 
 async function proxy(request: NextRequest, path: string[]) {
   let user
@@ -14,9 +24,17 @@ async function proxy(request: NextRequest, path: string[]) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.code }, { status: error.status })
     throw error
   }
-  const target = new URL(
-    `${computeBaseUrl()}/${path.map((part) => encodeURIComponent(part)).join('/')}${request.nextUrl.search}`
-  )
+  const raw = `/${path.join('/')}`
+  if (path.some((part) => isUnsafeProxyPath(part)) || isUnsafeProxyPath(raw)) {
+    return NextResponse.json({ error: 'invalid_path' }, { status: 400 })
+  }
+  const pathname = normalizeProxyPath(path)
+  const decision = classifyProxyPath(request.method, pathname)
+  if (decision === 'deny') return NextResponse.json({ error: 'not_found' }, { status: 404 })
+  if (decision === 'admin' && user.role !== 'ADMIN') {
+    return NextResponse.json({ error: 'forbidden' }, { status: 403 })
+  }
+
   const headers = new Headers()
   for (const name of FORWARD) {
     const value = request.headers.get(name)
@@ -28,6 +46,9 @@ async function proxy(request: NextRequest, path: string[]) {
   } catch {
     return NextResponse.json({ error: 'internal_api_secret_unset' }, { status: 503 })
   }
+
+  const encoded = `/${path.map((part) => encodeURIComponent(part)).join('/')}`
+  const target = `${computeBaseUrl()}${encoded}${request.nextUrl.search}`
   const method = request.method.toUpperCase()
   const init: RequestInit & { duplex?: 'half' } = {
     method,
