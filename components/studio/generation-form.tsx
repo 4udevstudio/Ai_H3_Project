@@ -365,19 +365,22 @@ export function GenerationForm() {
   // ========================================
 
   React.useEffect(() => {
-    const handoff = takeChainHandoff()
-    if (!handoff) return
+    const kick = window.setTimeout(() => {
+      const handoff = takeChainHandoff()
+      if (!handoff) return
 
-    setType('FL2VA')
-    setPrompt(handoff.prompt)
-    setFirstFrame({
-      name: handoff.referenceName,
-      previewUrl: '',
-      label: handoff.sourceLabel,
-    })
-    setError(null)
+      setType('FL2VA')
+      setPrompt(handoff.prompt)
+      setFirstFrame({
+        name: handoff.referenceName,
+        previewUrl: '',
+        label: handoff.sourceLabel,
+      })
+      setError(null)
 
-    toast.success('แนบเฟรมสุดท้ายลงช่อง First frame แล้ว — ปรับ prompt แล้วกดสร้างได้เลย')
+      toast.success('แนบเฟรมสุดท้ายลงช่อง First frame แล้ว — ปรับ prompt แล้วกดสร้างได้เลย')
+    }, 0)
+    return () => window.clearTimeout(kick)
   }, [])
 
   

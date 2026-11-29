@@ -153,9 +153,12 @@ export function FrameManager() {
   }, [])
 
   React.useEffect(() => {
-    void load()
+    const kick = window.setTimeout(() => void load(), 0)
     const id = window.setInterval(() => void load(), REFRESH_INTERVAL_MS)
-    return () => window.clearInterval(id)
+    return () => {
+      window.clearTimeout(kick)
+      window.clearInterval(id)
+    }
   }, [load])
 
   // ========================================
