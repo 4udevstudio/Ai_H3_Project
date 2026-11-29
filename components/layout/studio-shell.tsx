@@ -15,6 +15,7 @@ import * as React from 'react'
 import { usePathname } from 'next/navigation'
 import { Toaster } from 'sonner'
 
+import { AuthProvider } from '@/components/auth/auth-provider'
 import { QueueHistorySync } from '@/components/layout/queue-history-sync'
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopBar } from '@/components/layout/topbar'
@@ -22,15 +23,11 @@ import { cn } from '@/lib/utils'
 
 export function StudioShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const [mobileOpen, setMobileOpen] = React.useState(false)
+  const [openPath, setOpenPath] = React.useState<string | null>(null)
+  const mobileOpen = openPath === pathname
 
-  const close = React.useCallback(() => setMobileOpen(false), [])
-  const open = React.useCallback(() => setMobileOpen(true), [])
-
-  // ปิด drawer ทุกครั้งที่เปลี่ยนหน้า
-  React.useEffect(() => {
-    setMobileOpen(false)
-  }, [pathname])
+  const close = React.useCallback(() => setOpenPath(null), [])
+  const open = React.useCallback(() => setOpenPath(pathname), [pathname])
 
   // ปิดด้วย Escape
   React.useEffect(() => {
@@ -45,6 +42,7 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
   }, [mobileOpen, close])
 
   return (
+    <AuthProvider>
     <div
       className="flex h-screen overflow-hidden bg-background text-foreground"
       style={{ height: '100dvh' }}
@@ -107,5 +105,6 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
 
       <Toaster position="top-right" richColors closeButton />
     </div>
+    </AuthProvider>
   )
 }

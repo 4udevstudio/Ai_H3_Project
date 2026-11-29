@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react'
 
+import { APP_NAME, APP_TAGLINE } from '@/lib/app-config'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
@@ -63,10 +64,10 @@ export function Sidebar({ onClose, onNavigate }: SidebarProps) {
 
         <div className="flex min-w-0 flex-col leading-tight">
           <span className="truncate text-sm font-bold tracking-tight">
-            Ai-H3-Studio-Generator
+            {APP_NAME}
           </span>
-          <span className="text-[11px] text-muted-foreground">
-            AI Video Generation
+          <span className="line-clamp-2 text-[11px] text-muted-foreground">
+            {APP_TAGLINE}
           </span>
         </div>
 

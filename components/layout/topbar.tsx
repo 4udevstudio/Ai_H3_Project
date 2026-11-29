@@ -16,6 +16,7 @@ import * as React from 'react'
 import { usePathname } from 'next/navigation'
 import { Activity, Menu } from 'lucide-react'
 
+import { UserMenu } from '@/components/auth/user-menu'
 import { ThemeSwitcher } from '@/components/themes/theme-switcher'
 import { checkBackendHealth } from '@/lib/backend'
 import { cn } from '@/lib/utils'
@@ -29,6 +30,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/media': 'คลังมีเดีย',
   '/frames': 'คลังเฟรม',
   '/settings': 'ตั้งค่า',
+  '/admin/users': 'จัดการผู้ใช้',
+  '/shortfilm/classic': 'สร้างหนังสั้น (คิวเดิม)',
 }
 
 type HealthState = 'checking' | 'ok' | 'down'
@@ -112,6 +115,7 @@ export function TopBar({ onMenuClick, menuOpen }: TopBarProps) {
           <span className="hidden sm:inline">{healthLabel}</span>
         </div>
 
+        <UserMenu />
         <ThemeSwitcher />
       </div>
     </header>

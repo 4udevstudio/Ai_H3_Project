@@ -53,28 +53,28 @@ export function ConnectionSettings() {
   const [saving, setSaving] = React.useState(false)
   const [testResult, setTestResult] = React.useState<TestResult | null>(null)
 
-  const load = React.useCallback(async () => {
-    try {
-      const res = await apiFetch(`${BACKEND_URL}/api/system/connection`, { cache: 'no-store' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as ConnectionSnapshot
-
-      setSnapshot(data)
-      setMode(data.is_remote ? 'remote' : 'local')
-      // โหลดเข้าช่องเฉพาะตอนเป็น remote — ไม่เอา URL ของ local มาใส่
-      setBaseUrl(data.is_remote ? data.base_url ?? '' : '')
-    } catch (err) {
-      if (!(err instanceof SessionExpiredError)) {
+  React.useEffect(() => {
+    let active = true
+    apiFetch(`${BACKEND_URL}/api/system/connection`, { cache: 'no-store' })
+      .then(async (res) => {
+        if (!active) return
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const data = (await res.json()) as ConnectionSnapshot
+        setSnapshot(data)
+        setMode(data.is_remote ? 'remote' : 'local')
+        setBaseUrl(data.is_remote ? data.base_url ?? '' : '')
+      })
+      .catch((err: unknown) => {
+        if (!active || err instanceof SessionExpiredError) return
         toast.error(err instanceof Error ? err.message : 'โหลดค่าการเชื่อมต่อไม่สำเร็จ')
-      }
-    } finally {
-      setLoading(false)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
     }
   }, [])
-
-  React.useEffect(() => {
-    void load()
-  }, [load])
 
   const trimmedUrl = baseUrl.trim()
   const remoteMissing = mode === 'remote' && trimmedUrl === ''
