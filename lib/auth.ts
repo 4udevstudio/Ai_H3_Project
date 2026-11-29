@@ -49,20 +49,19 @@ export function asRole(value: string | null | undefined): UserRole {
   return value === 'ADMIN' ? 'ADMIN' : 'USER'
 }
 
-export function loginPolicyBlock(password: string): 'default_password_blocked' | 'seed_password_unset' | null {
+export function loginPolicyBlock(password: string): 'default_password_blocked' | 'password_too_short' | null {
   if (password === 'changeme') return 'default_password_blocked'
-  const seed = (process.env.SEED_ADMIN_PASSWORD ?? '').trim()
-  if (process.env.NODE_ENV === 'production' && seed.length < 12) return 'seed_password_unset'
+  if (password.length < 8) return 'password_too_short'
   return null
 }
 
 export function warnIfInsecureSeed(): void {
   const seed = (process.env.SEED_ADMIN_PASSWORD ?? '').trim()
-  if (!seed || seed === 'changeme' || seed.length < 12) {
+  if (seed === 'changeme' || (seed.length > 0 && seed.length < 12)) {
     console.warn(
-      '[ReelFire] SEED_ADMIN_PASSWORD is missing, shorter than 12 characters, or "changeme". ' +
-        'Login with "changeme" is refused. In production, every login is refused until ' +
-        'SEED_ADMIN_PASSWORD is at least 12 characters. Set it and run `npx prisma db seed`, or `npm run create-admin`.'
+      '[ReelFire] SEED_ADMIN_PASSWORD is "changeme" or shorter than 12 characters. ' +
+        'The seed refuses that value. Login refuses "changeme" and passwords shorter than 8 characters. ' +
+        'Leave SEED_ADMIN_PASSWORD empty to get a one-time random admin password, or run `npm run create-admin`.'
     )
   }
 }
@@ -104,7 +103,7 @@ export function clearSessionCookie(response: NextResponse): void {
 export async function ensureBootstrapAdmin(): Promise<void> {
   const email = normalizeEmail(process.env.ADMIN_EMAIL ?? '')
   const password = process.env.ADMIN_PASSWORD ?? ''
-  if (!email || password.length < 12 || password === 'changeme') return
+  if (!email || password.length < 8 || password === 'changeme') return
   if ((await prisma.user.count()) > 0) return
   await prisma.user.create({
     data: {

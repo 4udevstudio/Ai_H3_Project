@@ -18,7 +18,7 @@ function adminJson(user: {
     email: user.email,
     name: user.name,
     role: user.role === 'ADMIN' ? 'ADMIN' : 'USER',
-    disabled: user.disabled,
+    is_active: !user.disabled,
     created_at: user.createdAt.toISOString(),
     last_login_at: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
   }
@@ -36,7 +36,7 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
   const target = await prisma.user.findUnique({ where: { id } })
   if (!target) return NextResponse.json({ error: 'not_found' }, { status: 404 })
 
-  let body: { name?: unknown; role?: unknown; disabled?: unknown; password?: unknown }
+  let body: { name?: unknown; role?: unknown; disabled?: unknown; is_active?: unknown; password?: unknown }
   try {
     body = (await request.json()) as typeof body
   } catch {
@@ -54,12 +54,13 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
     }
     data.role = body.role
   }
-  if ('disabled' in body) {
-    if (typeof body.disabled !== 'boolean') return NextResponse.json({ error: 'invalid_body' }, { status: 400 })
-    if (actor.id === target.id && body.disabled) {
+  if ('is_active' in body || 'disabled' in body) {
+    const active = 'is_active' in body ? body.is_active : typeof body.disabled === 'boolean' ? !body.disabled : undefined
+    if (typeof active !== 'boolean') return NextResponse.json({ error: 'invalid_body' }, { status: 400 })
+    if (actor.id === target.id && !active) {
       return NextResponse.json({ error: 'cannot_change_self' }, { status: 400 })
     }
-    data.disabled = body.disabled
+    data.disabled = !active
   }
   if ('password' in body) {
     if (typeof body.password !== 'string' || body.password.length < 8 || body.password === 'changeme') {

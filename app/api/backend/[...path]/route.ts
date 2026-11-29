@@ -32,7 +32,7 @@ async function proxy(request: NextRequest, path: string[]) {
   const decision = classifyProxyPath(request.method, pathname)
   if (decision === 'deny') return NextResponse.json({ error: 'not_found' }, { status: 404 })
   if (decision === 'admin' && user.role !== 'ADMIN') {
-    return NextResponse.json({ error: 'forbidden' }, { status: 403 })
+    return NextResponse.json({ error: 'admin_only' }, { status: 403 })
   }
 
   const headers = new Headers()

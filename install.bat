@@ -58,6 +58,17 @@ if not exist "backend\.env" (
 
 node scripts\ensure-internal-secret.mjs
 if errorlevel 1 (
+  echo [ERROR] ensure-internal-secret failed
+  pause
+  exit /b 1
+)
+node scripts\ensure-postgres-password.mjs
+if errorlevel 1 (
+  echo [ERROR] ensure-postgres-password failed
+  pause
+  exit /b 1
+)
+if errorlevel 1 (
   echo [ERROR] Could not write INTERNAL_API_SECRET into .env
   pause
   exit /b 1

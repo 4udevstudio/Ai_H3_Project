@@ -46,16 +46,26 @@ VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov", ".mkv", ".avi"}
 # HTTP helpers
 # ========================================
 
-def comfy_auth_headers() -> dict[str, str]:
-    """Bearer token plus Cloudflare Access service-token headers when set."""
+def comfy_auth_headers(url: str | None = None) -> dict[str, str]:
+    """
+    Bearer token plus Cloudflare Access headers.
+
+    Access headers are sent only when the request host matches the host pinned
+    at startup from COMFYUI_API_BASE_URL.
+    """
     headers: dict[str, str] = {}
     if config.COMFYUI_AUTH_TOKEN:
         headers["Authorization"] = f"Bearer {config.COMFYUI_AUTH_TOKEN}"
     client_id = os.environ.get("CF_ACCESS_CLIENT_ID", "").strip()
     client_secret = os.environ.get("CF_ACCESS_CLIENT_SECRET", "").strip()
-    if client_id:
+    target = url or config.COMFYUI_API_BASE_URL
+    try:
+        host = (urllib.parse.urlparse(target).hostname or "").lower()
+    except Exception:
+        host = ""
+    pinned = (getattr(config, "COMFYUI_CF_PINNED_HOST", "") or "").lower()
+    if client_id and client_secret and pinned and host == pinned:
         headers["CF-Access-Client-Id"] = client_id
-    if client_secret:
         headers["CF-Access-Client-Secret"] = client_secret
     return headers
 
@@ -72,7 +82,7 @@ def _http_request(
     headers = {
         "Accept": "application/octet-stream" if binary else "application/json",
         "User-Agent": "ReelFire-API/0.1",
-        **comfy_auth_headers(),
+        **comfy_auth_headers(url),
     }
 
     if payload is not None:
@@ -580,7 +590,7 @@ async def _wait_for_completion_async(
     tracker.emit(msg_type="startup", node_id=None, force=True)
 
     # ===== Auth header สำหรับ WebSocket (remote/RunPod ที่ต้องยืนยันตัวตน) =====
-    ws_headers = comfy_auth_headers()
+    ws_headers = comfy_auth_headers(ws_url)
 
     connect_kwargs: dict[str, Any] = dict(
         ping_interval=20,
@@ -929,7 +939,7 @@ def upload_image_bytes(
             "Content-Type": f"multipart/form-data; boundary={boundary}",
             "Accept": "application/json",
             "User-Agent": "ReelFire-API/0.1",
-            **comfy_auth_headers(),
+            **comfy_auth_headers(url),
         }
 
         req = urllib.request.Request(url, data=body, headers=headers, method="POST")

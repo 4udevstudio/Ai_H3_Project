@@ -87,22 +87,18 @@ test('bcryptjs verifies cost 10 and cost 12 hashes', async () => {
   assert.equal(await verifyPassword('wrong-password', cost12), false)
 })
 
-test('login policy blocks changeme and a short production seed', () => {
+test('login policy blocks changeme and short passwords, not an empty seed', () => {
   const env = process.env as Record<string, string | undefined>
   const previousNode = env.NODE_ENV
   const previousSeed = env.SEED_ADMIN_PASSWORD
   try {
-    env.NODE_ENV = 'test'
-    assert.equal(loginPolicyBlock('changeme'), 'default_password_blocked')
-    assert.equal(loginPolicyBlock('long-enough-password'), null)
     env.NODE_ENV = 'production'
     env.SEED_ADMIN_PASSWORD = ''
-    assert.equal(loginPolicyBlock('long-enough-password'), 'seed_password_unset')
-    env.SEED_ADMIN_PASSWORD = 'short'
-    assert.equal(loginPolicyBlock('long-enough-password'), 'seed_password_unset')
-    env.SEED_ADMIN_PASSWORD = 'twelve-chars!'
-    assert.equal(loginPolicyBlock('long-enough-password'), null)
     assert.equal(loginPolicyBlock('changeme'), 'default_password_blocked')
+    assert.equal(loginPolicyBlock('short'), 'password_too_short')
+    assert.equal(loginPolicyBlock('long-enough-password'), null)
+    env.SEED_ADMIN_PASSWORD = 'short'
+    assert.equal(loginPolicyBlock('rotated-password'), null)
   } finally {
     env.NODE_ENV = previousNode
     env.SEED_ADMIN_PASSWORD = previousSeed
@@ -196,7 +192,7 @@ test('eight bad passwords then 429', async () => {
   })
   resetLoginRateLimit()
   for (let i = 0; i < 8; i += 1) {
-    const response = await login(jsonRequest('/api/auth/login', { email: USER_EMAIL, password: `bad-${i}` }))
+    const response = await login(jsonRequest('/api/auth/login', { email: USER_EMAIL, password: `bad-password-${i}` }))
     assert.equal(response.status, 401)
   }
   const limited = await login(jsonRequest('/api/auth/login', { email: USER_EMAIL, password: USER_PASSWORD }))
@@ -231,6 +227,8 @@ test('admin users, self-demote refusal, disable ends sessions', async () => {
   assert.equal(created.status, 201)
   const member = (await created.json()).user
   assert.equal(member.role, 'USER')
+  assert.equal(member.is_active, true)
+  assert.equal(member.disabled, undefined)
 
   const duplicate = await createUser(
     jsonRequest('/api/admin/users', { email: USER_EMAIL, password: USER_PASSWORD, role: 'USER' }, adminCookie)
@@ -254,6 +252,7 @@ test('admin users, self-demote refusal, disable ends sessions', async () => {
     params: Promise.resolve({ id: member.id }),
   })
   assert.equal(disabled.status, 200)
+  assert.equal((await disabled.json()).user.is_active, false)
   const afterDisable = await me(authed('/api/auth/me', memberCookie))
   assert.equal(afterDisable.status, 401)
 

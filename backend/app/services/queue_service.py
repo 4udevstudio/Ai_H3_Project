@@ -263,9 +263,10 @@ class QueueService:
             self._jobs.pop(job_id, None)
             return True
 
-    def clear_finished_jobs(self) -> int:
+    def clear_finished_jobs(self, *, user_id: Optional[str] = None, is_admin: bool = False) -> int:
         """
-        ลบงานที่เสร็จ/ยกเลิก/ล้มเหลวออกจาก queue
+        Drop finished jobs. Non-admins only clear their own.
+        A request with no user id only clears jobs that have no owner.
         """
         finished_statuses = {"DONE", "CANCELLED", "FAILED"}
 
@@ -274,6 +275,7 @@ class QueueService:
                 job_id
                 for job_id, job in self._jobs.items()
                 if job.status in finished_statuses
+                and (is_admin or (user_id is None and not job.user_id) or job.user_id == user_id)
             ]
 
             for job_id in ids_to_remove:

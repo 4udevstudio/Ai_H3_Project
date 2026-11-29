@@ -139,11 +139,13 @@ def clear_finished_get_not_allowed() -> None:
 
 
 @router.post("/clear-finished", summary="ลบงานที่เสร็จแล้วออกจากคิว")
-def clear_finished_generations() -> dict[str, int]:
+def clear_finished_generations(request: Request) -> dict[str, int]:
     """
-    ลบงานที่ DONE / CANCELLED / FAILED ออกจาก queue ทั้งหมด
+    ลบงานที่ DONE / CANCELLED / FAILED
+    Non-admins only clear their own finished jobs.
     """
-    deleted = queue_service.clear_finished_jobs()
+    user_id, is_admin = actor_from(request)
+    deleted = queue_service.clear_finished_jobs(user_id=user_id, is_admin=is_admin)
     return {"deleted": deleted}
 
 

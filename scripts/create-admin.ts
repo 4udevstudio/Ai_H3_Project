@@ -15,7 +15,7 @@ import { PrismaClient } from '@prisma/client'
 
 import { hashPassword } from '../lib/password'
 
-const MIN_LENGTH = 12
+const MIN_LENGTH = 8
 const REFUSED = 'changeme'
 
 function ask(question: string): Promise<string> {

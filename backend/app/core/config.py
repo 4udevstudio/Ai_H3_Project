@@ -594,6 +594,10 @@ if not str(_get("comfyui_api_base_url", "")).strip() and COMFYUI_MODE == "remote
 
 COMFYUI_IS_REMOTE = compute_is_remote(COMFYUI_MODE, COMFYUI_API_BASE_URL)
 
+# Cloudflare Access headers stay on this host. A runtime URL change to
+# another host must not receive the service token.
+COMFYUI_CF_PINNED_HOST = (_urlparse(COMFYUI_API_BASE_URL).hostname or "").lower()
+
 # ========================================
 # FFmpeg configuration (สำหรับดึงเฟรม / ต่อวิดีโอ)
 # ========================================

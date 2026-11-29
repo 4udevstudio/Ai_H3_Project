@@ -165,12 +165,13 @@ install.bat
 ค่าใน `.env.example` สำหรับเครื่องตัวเองเท่านั้น:
 
 ```
-DATABASE_URL="postgresql://reelfire:reelfirepassword@127.0.0.1:5432/reelfire?schema=public"
+POSTGRES_PASSWORD=
+DATABASE_URL="postgresql://reelfire:replace-with-postgres-password@127.0.0.1:5432/reelfire?schema=public"
 SEED_ADMIN_PASSWORD=
 INTERNAL_API_SECRET=
 ```
 
-Postgres จาก `docker-compose.yml` ฟังเฉพาะ `127.0.0.1:5432` รหัส `reelfirepassword` เป็นค่าเริ่มต้นเมื่อไม่ได้ตั้ง `POSTGRES_PASSWORD` ผู้ใช้ตัวอย่างหลัง seed คือ `admin@reelfire.local` แฮชด้วย bcryptjs 10 rounds รหัสที่ผู้ใช้ตั้งใหม่ใช้ 12 rounds และ `bcryptjs.compare` ตรวจได้ทั้งสองแบบ ถ้าไม่ตั้ง `SEED_ADMIN_PASSWORD` สคริปต์ seed จะสุ่มรหัสอย่างน้อย 20 ตัว (URL-safe) แล้วพิมพ์ครั้งเดียวให้เก็บไว้ การ seed ซ้ำจะไม่เปลี่ยนรหัสที่มีอยู่แล้ว รหัส `changeme` ใช้ล็อกอินไม่ได้ และถ้า `NODE_ENV=production` โดยที่ `SEED_ADMIN_PASSWORD` ว่างหรือสั้นกว่า 12 ตัว ระบบจะปฏิเสธการล็อกอินทั้งหมด สร้างแอดมินคนแรกได้ด้วย `npm run create-admin` เมื่อตั้ง `ADMIN_EMAIL` และ `ADMIN_PASSWORD` (ยาวอย่างน้อย 12 ตัว) และยังไม่มีผู้ใช้ในตาราง รายละเอียดตารางอยู่ใน `docs/DATABASE.md`
+Postgres จาก `docker-compose.yml` ฟังเฉพาะ `127.0.0.1:5432` และต้องมี `POSTGRES_PASSWORD` ใน `.env` ไม่มีรหัสเริ่มต้นใน compose `install.sh` / `install.bat` จะสุ่มรหัสลง `.env` เมื่อยังว่างหรือยังเป็นตัวอย่าง แล้วใส่รหัสเดียวกันใน `DATABASE_URL` ผู้ใช้ตัวอย่างหลัง seed คือ `admin@reelfire.local` แฮชด้วย bcryptjs 10 rounds รหัสที่ผู้ใช้ตั้งใหม่ใช้ 12 rounds และ `bcryptjs.compare` ตรวจได้ทั้งสองแบบ ถ้าไม่ตั้ง `SEED_ADMIN_PASSWORD` สคริปต์ seed จะสุ่มรหัสอย่างน้อย 20 ตัว (URL-safe) แล้วพิมพ์ครั้งเดียวให้เก็บไว้ การ seed ซ้ำจะไม่เปลี่ยนรหัสที่มีอยู่แล้ว รหัส `changeme` และรหัสที่สั้นกว่า 8 ตัวใช้ล็อกอินไม่ได้ การไม่ตั้ง `SEED_ADMIN_PASSWORD` ไม่ได้ปิดการล็อกอินของรหัสที่สร้างไว้แล้ว สร้างแอดมินคนแรกได้ด้วย `npm run create-admin` เมื่อตั้ง `ADMIN_EMAIL` และ `ADMIN_PASSWORD` (อย่างน้อย 8 ตัว ไม่ใช่ `changeme`) และยังไม่มีผู้ใช้ในตาราง รายละเอียดตารางอยู่ใน `docs/DATABASE.md`
 
 FastAPI ฟัง `127.0.0.1:8000` ทุกสคริปต์เริ่ม ถ้า `INTERNAL_API_SECRET` ว่าง ทุกเส้นทางยกเว้น `GET /health` ได้ 503 `install.sh` จะสุ่มค่านี้ใส่ `.env` เมื่อยังว่างหรือยังเป็นข้อความตัวอย่าง
 
@@ -180,7 +181,7 @@ FastAPI ฟัง `127.0.0.1:8000` ทุกสคริปต์เริ่ม
 
 1. สุ่มรหัสยาว เช่น `node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"` สองค่า คนละค่า
 2. ตั้ง `POSTGRES_PASSWORD` เป็นค่าแรกใน environment หรือใน `.env` (Docker Compose อ่านไฟล์นี้ตอน `docker compose up`)
-3. ใส่รหัสเดียวกันใน `DATABASE_URL` แทน `reelfirepassword` โฮสต์ยังเป็น `127.0.0.1`
+3. ใส่รหัสเดียวกันใน `DATABASE_URL` โฮสต์ยังเป็น `127.0.0.1`
 4. ตั้ง `INTERNAL_API_SECRET` เป็นค่าที่สอง
 5. ถ้า volume ของ Postgres ถูกสร้างด้วยรหัสเก่าไปแล้ว ให้เข้า container แล้วรัน `ALTER USER reelfire WITH PASSWORD '...'` หรือลบ volume แล้วเริ่มใหม่ (`docker compose down -v` จะลบข้อมูล)
 6. ปล่อย `SEED_ADMIN_PASSWORD` ว่างเพื่อรับรหัสแอดมินแบบสุ่มตอน seed ครั้งแรก หรือตั้งเองให้ยาวอย่างน้อย 12 ตัวก่อน seed ครั้งแรกเท่านั้น

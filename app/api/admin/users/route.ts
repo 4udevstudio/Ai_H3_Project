@@ -18,7 +18,7 @@ function adminJson(user: {
     email: user.email,
     name: user.name,
     role: user.role === 'ADMIN' ? 'ADMIN' : 'USER',
-    disabled: user.disabled,
+    is_active: !user.disabled,
     created_at: user.createdAt.toISOString(),
     last_login_at: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
   }
