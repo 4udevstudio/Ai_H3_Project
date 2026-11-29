@@ -42,6 +42,10 @@ trap cleanup EXIT INT TERM
 source "$ROOT/scripts/ensure-postgres.sh"
 ensure_postgres
 npx prisma migrate deploy
+if [[ -n "${ADMIN_EMAIL:-}" && -n "${ADMIN_PASSWORD:-}" ]]; then
+  echo "[DB] create-admin from ADMIN_EMAIL (password is not printed)"
+  npx tsx scripts/create-admin.ts --from-env
+fi
 
 echo "========================================"
 echo "  ReelFire - fast start"
@@ -54,7 +58,7 @@ echo "========================================"
   export PYTHONUNBUFFERED=1
   # shellcheck disable=SC1091
   source venv/bin/activate
-  exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-level info
+  exec uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level info
 ) &
 BACKEND_PID=$!
 

@@ -56,6 +56,24 @@ if not exist "backend\.env" (
   )
 )
 
+node scripts\ensure-internal-secret.mjs
+if errorlevel 1 (
+  echo [ERROR] ensure-internal-secret failed
+  pause
+  exit /b 1
+)
+node scripts\ensure-postgres-password.mjs
+if errorlevel 1 (
+  echo [ERROR] ensure-postgres-password failed
+  pause
+  exit /b 1
+)
+if errorlevel 1 (
+  echo [ERROR] Could not write INTERNAL_API_SECRET into .env
+  pause
+  exit /b 1
+)
+
 REM ---- 4) Backend config ----
 REM ระบบใช้ runtime backend URL (อ่านจาก URL หน้าเว็บอัตโนมัติ)
 REM ดังนั้นไม่ต้องสร้าง .env.local หรือตั้ง NEXT_PUBLIC_BACKEND_URL
@@ -111,6 +129,15 @@ if errorlevel 1 (
   echo [ERROR] prisma db seed ล้มเหลว
   pause
   exit /b 1
+)
+if not "%ADMIN_EMAIL%"=="" if not "%ADMIN_PASSWORD%"=="" (
+  echo [DB] create-admin from ADMIN_EMAIL
+  call npx tsx scripts/create-admin.ts --from-env
+  if errorlevel 1 (
+    echo [ERROR] create-admin failed
+    pause
+    exit /b 1
+  )
 )
 
 echo [3/5] npm run build...

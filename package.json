@@ -7,6 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "create-admin": "tsx scripts/create-admin.ts",
+    "test:auth": "node --import tsx --test --test-concurrency=1 tests/auth/*.test.ts",
     "db:import-sqlite": "tsx scripts/migrate-sqlite-to-postgres.ts"
   },
   "prisma": {

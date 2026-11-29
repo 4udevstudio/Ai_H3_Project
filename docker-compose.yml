@@ -5,9 +5,9 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: reelfire
-      # Local default only. Set POSTGRES_PASSWORD before any tunneled deploy,
-      # and put the same value in DATABASE_URL.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reelfirepassword}
+      # Required. install.sh / install.bat write a random value into .env.
+      # There is no built-in password.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: reelfire
     ports:
       - "127.0.0.1:5432:5432"

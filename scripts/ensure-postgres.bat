@@ -1,6 +1,8 @@
 @echo off
 setlocal EnableDelayedExpansion
 cd /d "%~dp0.."
+node "%~dp0ensure-postgres-password.mjs"
+if errorlevel 1 exit /b 1
 
 REM A DATABASE_URL on 127.0.0.1 or localhost is the bundled compose Postgres.
 REM Any other postgres URL is user-supplied: skip Docker.

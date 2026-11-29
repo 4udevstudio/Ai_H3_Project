@@ -65,6 +65,7 @@ class QueueJob:
     first_frame_name: Optional[str] = None
     last_frame_name: Optional[str] = None
     last_frame_path: Optional[str] = None
+    user_id: Optional[str] = None
     error: Optional[str] = None
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
@@ -137,6 +138,7 @@ class QueueService:
         aspect_ratio: Optional[str] = None,
         first_frame_name: Optional[str] = None,
         last_frame_name: Optional[str] = None,
+        user_id: Optional[str] = None,
     ) -> dict[str, Any]:
         """
         สร้างงานใหม่เข้า queue
@@ -162,16 +164,23 @@ class QueueService:
             audio_reference_names=audio_refs,
             first_frame_name=first_frame_name,
             last_frame_name=last_frame_name,
+            user_id=user_id,
             message="รอในคิว",
             stage="pending",
         )
 
         with self._lock:
             self._jobs[job.id] = job
+        self._persist(job)
 
         return self._snapshot(job)
 
-    def list_jobs(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_jobs(
+        self,
+        limit: int = 100,
+        user_id: Optional[str] = None,
+        is_admin: bool = False,
+    ) -> list[dict[str, Any]]:
         """
         คืนรายการงานทั้งหมด เรียงจากใหม่ไปเก่า
         """
@@ -181,7 +190,23 @@ class QueueService:
                 key=lambda job: job.created_at,
                 reverse=True,
             )
-            return [self._snapshot(job) for job in jobs[:limit]]
+            visible = [
+                job
+                for job in jobs
+                if is_admin or (user_id is None and not job.user_id) or job.user_id == user_id
+            ]
+            return [self._snapshot(job) for job in visible[:limit]]
+
+    def owns(self, job_id: str, user_id: Optional[str], is_admin: bool) -> bool:
+        with self._lock:
+            job = self._jobs.get(job_id)
+        if job is None:
+            return False
+        if is_admin:
+            return True
+        if not job.user_id:
+            return user_id is None
+        return job.user_id == user_id
 
     def get_job(self, job_id: str) -> Optional[dict[str, Any]]:
         """
@@ -238,9 +263,10 @@ class QueueService:
             self._jobs.pop(job_id, None)
             return True
 
-    def clear_finished_jobs(self) -> int:
+    def clear_finished_jobs(self, *, user_id: Optional[str] = None, is_admin: bool = False) -> int:
         """
-        ลบงานที่เสร็จ/ยกเลิก/ล้มเหลวออกจาก queue
+        Drop finished jobs. Non-admins only clear their own.
+        A request with no user id only clears jobs that have no owner.
         """
         finished_statuses = {"DONE", "CANCELLED", "FAILED"}
 
@@ -249,6 +275,7 @@ class QueueService:
                 job_id
                 for job_id, job in self._jobs.items()
                 if job.status in finished_statuses
+                and (is_admin or (user_id is None and not job.user_id) or job.user_id == user_id)
             ]
 
             for job_id in ids_to_remove:
@@ -271,6 +298,7 @@ class QueueService:
                         job.stage = "starting"
                         job.updated_at = utc_now()
                         job_id = candidate_id
+                        self._persist(job)
                         break
 
             if job_id is None:
@@ -285,6 +313,7 @@ class QueueService:
                     continue
 
                 process_job(job)
+                self._persist(job)
 
             except GenerationCancelled:
                 with self._lock:
@@ -295,6 +324,7 @@ class QueueService:
                         job.message = "ถูกยกเลิก"
                         job.stage = "cancelled"
                         job.updated_at = utc_now()
+                        self._persist(job)
 
             except Exception as exc:
                 traceback.print_exc()
@@ -308,6 +338,7 @@ class QueueService:
                         job.message = "ประมวลผลล้มเหลว ดู error ใน API /api/generations"
                         job.stage = "failed"
                         job.updated_at = utc_now()
+                        self._persist(job)
 
             finally:
                 with self._lock:
@@ -325,6 +356,41 @@ class QueueService:
                             job.stage = "failed"
 
                         job.updated_at = utc_now()
+                        self._persist(job)
+
+    def restore_queued(self, rows: list[dict[str, Any]]) -> None:
+        with self._lock:
+            for row in rows:
+                if row["id"] in self._jobs:
+                    continue
+                payload = row.get("payload") or {}
+                self._jobs[row["id"]] = QueueJob(
+                    id=row["id"],
+                    prompt=str(payload.get("prompt") or ""),
+                    type=str(payload.get("type") or "T2V"),
+                    resolution=str(payload.get("resolution") or "0.5 MP"),
+                    steps=int(payload.get("steps") or 6),
+                    seed=int(payload.get("seed") or -1),
+                    duration_seconds=float(payload.get("duration_seconds") or 5),
+                    aspect_ratio=str(payload.get("aspect_ratio") or "16:9 (Widescreen)"),
+                    negative_prompt=payload.get("negative_prompt"),
+                    task_adapter=payload.get("task_adapter"),
+                    lora_used=payload.get("lora_used"),
+                    reference_names=list(payload.get("reference_names") or []),
+                    audio_reference_names=list(payload.get("audio_reference_names") or []),
+                    first_frame_name=payload.get("first_frame_name"),
+                    last_frame_name=payload.get("last_frame_name"),
+                    user_id=row.get("user_id"),
+                    status="PENDING",
+                    message="รอในคิวหลังรีสตาร์ท",
+                    stage="pending",
+                )
+
+    def _persist(self, job: Optional[QueueJob]) -> None:
+        if job is None:
+            return
+        from app.services.job_store import save_queue_job
+        save_queue_job(job)
 
     @staticmethod
     def _generate_id() -> str:

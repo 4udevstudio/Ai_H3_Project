@@ -56,6 +56,9 @@ copy_if_missing() {
 
 copy_if_missing ".env" ".env.example"
 copy_if_missing "backend/.env" "backend/.env.example"
+
+node "$ROOT/scripts/ensure-internal-secret.mjs"
+node "$ROOT/scripts/ensure-postgres-password.mjs"
 copy_if_missing "backend/config.json" "backend/config.example.json"
 echo "[!] Edit backend/config.json so comfyui_root and comfyui_input_dir match this machine."
 echo "[!] Leave ffmpeg_path empty when ffmpeg is already on PATH."
@@ -71,6 +74,10 @@ echo "[2/4] prisma generate + migrate deploy + seed..."
 npx prisma generate
 npx prisma migrate deploy
 npx prisma db seed
+if [[ -n "${ADMIN_EMAIL:-}" && -n "${ADMIN_PASSWORD:-}" ]]; then
+  echo "[DB] create-admin from ADMIN_EMAIL (password is not printed)"
+  npx tsx scripts/create-admin.ts --from-env
+fi
 
 echo "[3/4] npm run build..."
 npm run build

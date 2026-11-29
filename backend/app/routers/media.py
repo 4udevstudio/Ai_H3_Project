@@ -58,17 +58,20 @@ def get_media(file_type: str, filename: str) -> FileResponse:
             detail="file_type ต้องเป็น videos, thumbnails, frames, films หรือ audio",
         )
 
-    base_dir = ALLOWED_MEDIA_TYPES[file_type].resolve()
-    safe_name = Path(filename).name
-    target = (base_dir / safe_name).resolve()
+    raw_name = str(filename or "")
+    if "/" in raw_name or "\\" in raw_name or ".." in raw_name or "\x00" in raw_name:
+        raise HTTPException(status_code=400, detail="เส้นทางไฟล์ไม่ปลอดภัย")
+
+    from app.services.safe_paths import UnsafePath, resolve_under_outputs
 
     try:
-        if not target.is_relative_to(base_dir):
-            raise HTTPException(status_code=403, detail="เส้นทางไฟล์ไม่ปลอดภัย")
-    except AttributeError:
-        # fallback สำหรับ Python เวอร์ชันเก่ากว่า 3.9
-        if base_dir not in target.parents and target != base_dir:
-            raise HTTPException(status_code=403, detail="เส้นทางไฟล์ไม่ปลอดภัย")
+        target = resolve_under_outputs(
+            config.OUTPUTS_DIR,
+            f"{file_type}/{Path(raw_name).name}",
+            file_type,
+        )
+    except UnsafePath as exc:
+        raise HTTPException(status_code=403, detail="เส้นทางไฟล์ไม่ปลอดภัย") from exc
 
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail="ไม่พบไฟล์สื่อ")
@@ -480,27 +483,21 @@ def delete_media_file(payload: DeleteFileRequest) -> dict:
         - ต้องเป็น path ภายใต้ OUTPUTS_DIR เท่านั้น (กัน traversal)
         - ลบได้เฉพาะไฟล์ ไม่ลบโฟลเดอร์
     """
-    from pathlib import Path as _Path
+    from app.services.safe_paths import UnsafePath, resolve_under_outputs
 
-    raw = str(payload.path or "").strip().replace("\\", "/").lstrip("/")
-    if not raw:
-        raise HTTPException(400, detail="path ห้ามว่าง")
-
-    # กัน traversal (../)
-    if ".." in raw.split("/"):
-        raise HTTPException(400, detail="path ไม่ถูกต้อง (พบ ..)")
-
-    target = config.OUTPUTS_DIR / raw
-
+    raw = str(payload.path or "").strip().replace("\\", "/")
     try:
-        target_resolved = target.resolve()
-        outputs_resolved = config.OUTPUTS_DIR.resolve()
-    except OSError:
-        target_resolved = target.absolute()
-        outputs_resolved = config.OUTPUTS_DIR.absolute()
-
-    if not str(target_resolved).startswith(str(outputs_resolved)):
-        raise HTTPException(400, detail="path อยู่นอก outputs directory")
+        target_resolved = resolve_under_outputs(
+            config.OUTPUTS_DIR,
+            raw,
+            "videos",
+            "thumbnails",
+            "frames",
+            "films",
+            "audio",
+        )
+    except UnsafePath as exc:
+        raise HTTPException(400, detail="path ไม่ถูกต้อง") from exc
 
     if not target_resolved.exists():
         # ถือว่าลบสำเร็จแล้ว (ไฟล์ไม่มี)
