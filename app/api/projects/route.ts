@@ -15,7 +15,9 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 
+import { errorResponse } from '@/lib/db/route'
 import { prisma } from '@/lib/prisma'
+import { ownerWhere, requireRequestUser } from '@/lib/request-user'
 
 /**
  * ความยาวสูงสุดของชื่อโปรเจค
@@ -53,9 +55,11 @@ function normalizeText(
  * ดึงรายการโปรเจคทั้งหมดเรียงจากอัปเดตล่าสุดไปเก่าสุด
  * พร้อมจำนวน generation ที่อยู่ในโปรเจคนั้น
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const user = await requireRequestUser(request)
     const projects = await prisma.project.findMany({
+      where: ownerWhere(user),
       orderBy: {
         updatedAt: 'desc',
       },
@@ -70,13 +74,7 @@ export async function GET() {
 
     return NextResponse.json(projects)
   } catch (error) {
-    return NextResponse.json(
-      {
-        error: 'ดึงรายการโปรเจคไม่สำเร็จ',
-        detail: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    )
+    return errorResponse(error)
   }
 }
 
@@ -92,6 +90,7 @@ export async function GET() {
  */
 export async function POST(request: NextRequest) {
   try {
+    const user = await requireRequestUser(request)
     const body = (await request.json()) as {
       name?: string
       description?: string | null
@@ -115,6 +114,7 @@ export async function POST(request: NextRequest) {
         name,
         description,
         theme: 'midnight',
+        userId: user.id,
       },
       include: {
         _count: {
@@ -127,12 +127,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(project, { status: 201 })
   } catch (error) {
-    return NextResponse.json(
-      {
-        error: 'สร้างโปรเจคไม่สำเร็จ',
-        detail: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    )
+    return errorResponse(error)
   }
 }

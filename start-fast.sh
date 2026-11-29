@@ -42,6 +42,10 @@ trap cleanup EXIT INT TERM
 source "$ROOT/scripts/ensure-postgres.sh"
 ensure_postgres
 npx prisma migrate deploy
+if [[ -n "${ADMIN_EMAIL:-}" && -n "${ADMIN_PASSWORD:-}" ]]; then
+  echo "[DB] create-admin from ADMIN_EMAIL (password is not printed)"
+  npx tsx scripts/create-admin.ts --from-env
+fi
 
 echo "========================================"
 echo "  ReelFire - fast start"

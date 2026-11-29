@@ -41,12 +41,13 @@ There is no Next.js file route for these. An `http(s)` value already stored in a
 
 ## Auth hook
 
-`lib/request-user.ts` is the only integration point for the auth branch. `getRequestUser(req)` returns `null` today, which means auth is off and every row is visible. Replace that function body with `getCurrentUser()` from `lib/auth` (that file is not in this branch).
+`lib/request-user.ts` calls `getCurrentUser()` from `lib/auth.ts`. `getRequestUser(req)` returns `{id, role}` for a live session, or `null` when the cookie is missing, expired, or the account is disabled. Route handlers use `requireRequestUser`, which responds 401. Middleware only checks that the `h3_session` cookie is present.
 
 `ownerWhere(user)` filters `Project`, `Job`, and `FinalRender`:
 
-- `null` or `ADMIN`: no extra filter
+- `ADMIN`: no extra filter
 - `USER`: `userId = user.id`
+- `null`: matches nothing
 
 Scenes and scripts are loaded through a film that already passed that check. New films, jobs, and renders store `userId = user?.id` (`null` while auth is off).
 

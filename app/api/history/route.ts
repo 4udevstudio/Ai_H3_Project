@@ -17,8 +17,16 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import type { Prisma } from '@prisma/client'
 
+import { errorResponse } from '@/lib/db/route'
 import { prisma } from '@/lib/prisma'
+import { requireRequestUser, type RequestUser } from '@/lib/request-user'
+
+function historyWhere(user: RequestUser): Prisma.GenerationWhereInput {
+  if (user.role === 'ADMIN') return {}
+  return { OR: [{ project: { userId: user.id } }, { projectId: null }] }
+}
 
 
 /**
@@ -129,6 +137,7 @@ function normalizeDuration(value: number | null | undefined): number | null {
  */
 export async function GET(request: NextRequest) {
   try {
+    const user = await requireRequestUser(request)
     const { searchParams } = new URL(request.url)
     const rawLimit = Number(searchParams.get('limit') ?? 200)
 
@@ -137,6 +146,7 @@ export async function GET(request: NextRequest) {
       : 200
 
     const items = await prisma.generation.findMany({
+      where: historyWhere(user),
       orderBy: {
         createdAt: 'desc',
       },
@@ -145,13 +155,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(items)
   } catch (error) {
-    return NextResponse.json(
-      {
-        error: 'ดึงประวัติไม่สำเร็จ',
-        detail: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    )
+    return errorResponse(error)
   }
 }
 
@@ -167,6 +171,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
+    await requireRequestUser(request)
     const payload = (await request.json()) as HistoryUpsertPayload
 
     if (!payload?.id) {
@@ -263,12 +268,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(saved)
   } catch (error) {
-    return NextResponse.json(
-      {
-        error: 'บันทึกประวัติไม่สำเร็จ',
-        detail: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    )
+    return errorResponse(error)
   }
 }

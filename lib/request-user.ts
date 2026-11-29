@@ -1,8 +1,10 @@
 /**
- * Auth integration point used by the database routes.
- * Admin sees every row. A user sees only their own. Null means no session.
+ * Auth integration point used by the film and project routes.
+ * Admin sees every row. A signed-in user sees only their own.
+ * A missing session matches nothing, and requireRequestUser rejects it.
  */
 import { getCurrentUser, type UserRole } from '@/lib/auth'
+import { DbError } from '@/lib/db/errors'
 
 export type RequestUser = {
   id: string
@@ -15,14 +17,21 @@ export async function getRequestUser(req?: Request): Promise<RequestUser | null>
   return { id: user.id, role: user.role }
 }
 
+export async function requireRequestUser(req?: Request): Promise<RequestUser> {
+  const user = await getRequestUser(req)
+  if (!user) throw new DbError('unauthorized', 401)
+  return user
+}
+
 /**
- * null or ADMIN: no extra filter. USER: only rows they own.
- * Apply this to Project, Job, and FinalRender. Scenes and scripts are
- * reached through a film that already passed this check.
+ * ADMIN: no extra filter. USER: only rows they own.
+ * A missing user matches nothing. Apply this to Project, Job, and FinalRender.
+ * Scenes and scripts are reached through a film that already passed this check.
  */
 export function ownerWhere(
   user: RequestUser | null
 ): { userId: string } | Record<string, never> {
-  if (user === null || user.role === 'ADMIN') return {}
-  return { userId: user.id }
+  if (user?.role === 'ADMIN') return {}
+  if (user) return { userId: user.id }
+  return { userId: '__anonymous__' }
 }

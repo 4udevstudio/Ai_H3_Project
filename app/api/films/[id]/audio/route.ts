@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { uploadFilmAudio } from '@/lib/db/films'
 import { DbError } from '@/lib/db/errors'
 import { errorResponse } from '@/lib/db/route'
-import { getRequestUser } from '@/lib/request-user'
+import { requireRequestUser } from '@/lib/request-user'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -14,7 +14,7 @@ type Context = { params: Promise<{ id: string }> }
 export async function POST(request: NextRequest, ctx: Context) {
   try {
     const { id } = await ctx.params
-    const user = await getRequestUser(request)
+    const user = await requireRequestUser(request)
     let form: FormData
     try {
       form = await request.formData()
