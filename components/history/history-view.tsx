@@ -250,8 +250,10 @@ export function HistoryView() {
    * โหลดครั้งแรกและตั้งเวลา auto refresh
    */
   React.useEffect(() => {
-    void loadHistory()
-    void loadProjects()
+    const kick = window.setTimeout(() => {
+      void loadHistory()
+      void loadProjects()
+    }, 0)
 
     const historyInterval = window.setInterval(() => {
       void loadHistory()
@@ -262,6 +264,7 @@ export function HistoryView() {
     }, 10000)
 
     return () => {
+      window.clearTimeout(kick)
       window.clearInterval(historyInterval)
       window.clearInterval(projectsInterval)
     }

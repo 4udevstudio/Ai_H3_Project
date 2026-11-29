@@ -69,7 +69,8 @@ export function ConnectionSettings() {
   }, [])
 
   React.useEffect(() => {
-    void load()
+    const kick = window.setTimeout(() => void load(), 0)
+    return () => window.clearTimeout(kick)
   }, [load])
 
   const trimmedUrl = baseUrl.trim()

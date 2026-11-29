@@ -166,16 +166,19 @@ export function MediaGallery() {
 
   React.useEffect(() => {
     if (!isPickMode) return
-    setLoadingProjects(true)
-    fetchProjects()
-      .then((list) => {
-        setProjects(list)
-        if (pickForId && !list.some((p) => p.id === pickForId)) {
-          setError(`ไม่พบโปรเจคปลายทาง id=${pickForId}`)
-        }
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : 'โหลดรายการโปรเจคไม่สำเร็จ'))
-      .finally(() => setLoadingProjects(false))
+    const kick = window.setTimeout(() => {
+      setLoadingProjects(true)
+      fetchProjects()
+        .then((list) => {
+          setProjects(list)
+          if (pickForId && !list.some((p) => p.id === pickForId)) {
+            setError(`ไม่พบโปรเจคปลายทาง id=${pickForId}`)
+          }
+        })
+        .catch((err) => setError(err instanceof Error ? err.message : 'โหลดรายการโปรเจคไม่สำเร็จ'))
+        .finally(() => setLoadingProjects(false))
+    }, 0)
+    return () => window.clearTimeout(kick)
   }, [isPickMode, pickForId])
 
   // close dropdown on outside click
@@ -210,9 +213,12 @@ export function MediaGallery() {
   }, [])
 
   React.useEffect(() => {
-    void loadItems()
+    const kick = window.setTimeout(() => void loadItems(), 0)
     const id = window.setInterval(() => void loadItems(), REFRESH_INTERVAL_MS)
-    return () => window.clearInterval(id)
+    return () => {
+      window.clearTimeout(kick)
+      window.clearInterval(id)
+    }
   }, [loadItems])
 
   // ========================================

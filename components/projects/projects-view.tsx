@@ -131,7 +131,8 @@ export function ProjectsView() {
    * โหลดโปรเจคครั้งแรกตอน mount
    */
   React.useEffect(() => {
-    void loadProjects()
+    const kick = window.setTimeout(() => void loadProjects(), 0)
+    return () => window.clearTimeout(kick)
   }, [loadProjects])
 
   /**

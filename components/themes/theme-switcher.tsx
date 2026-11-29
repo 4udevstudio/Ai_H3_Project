@@ -19,17 +19,16 @@ import { Button } from '@/components/ui/button'
 import { useTheme } from '@/components/themes/theme-provider'
 import { cn } from '@/lib/utils'
 
+function subscribeMounted() {
+  return () => {}
+}
+
 export function ThemeSwitcher() {
   const { theme, setTheme, themes } = useTheme()
 
-  const [mounted, setMounted] = React.useState(false)
+  const mounted = React.useSyncExternalStore(subscribeMounted, () => true, () => false)
   const [open, setOpen] = React.useState(false)
   const containerRef = React.useRef<HTMLDivElement>(null)
-
-  // กัน hydration mismatch
-  React.useEffect(() => {
-    setMounted(true)
-  }, [])
 
   // ปิด dropdown เมื่อคลิกนอกพื้นที่ หรือกด Escape
   React.useEffect(() => {

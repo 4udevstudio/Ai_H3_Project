@@ -113,9 +113,12 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
   }, [projectId])
 
   React.useEffect(() => {
-    void loadAll()
+    const kick = window.setTimeout(() => void loadAll(), 0)
     const id = window.setInterval(() => void loadAll(), 5000)
-    return () => window.clearInterval(id)
+    return () => {
+      window.clearTimeout(kick)
+      window.clearInterval(id)
+    }
   }, [loadAll])
 
   const handleRemove = async (itemId: string) => {
