@@ -63,11 +63,21 @@ export function loginErrorCopy(code: string): { title: string; hint: string } {
   }
 }
 
+/** Client check matching change-password: min 8 characters, and not the reserved password. */
+export function newPasswordError(password: string): string | null {
+  if (password.length < 8) return 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร'
+  if (password === 'changeme') return 'ไม่สามารถใช้รหัสผ่าน changeme ได้'
+  return null
+}
+
+export const EMAIL_IN_USE_MESSAGE = 'อีเมลนี้ถูกใช้แล้ว'
+
 export function changePasswordErrorCopy(code: string): string {
   switch (code) {
     case 'password_too_short':
     case 'new_password_too_short':
-      return 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร'
+      return 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร หรือเป็นรหัสที่ห้ามใช้'
+    case 'invalid_password':
     case 'invalid_current_password':
     case 'current_password_invalid':
     case 'wrong_password':
@@ -80,10 +90,11 @@ export function changePasswordErrorCopy(code: string): string {
 
 export function adminErrorCopy(status: number, code: string): string {
   if (status === 409 || code === 'email_exists' || code === 'email_taken') {
-    return 'อีเมลนี้มีอยู่ในระบบแล้ว'
+    return EMAIL_IN_USE_MESSAGE
   }
   if (status === 400) {
     if (
+      code === 'cannot_change_self' ||
       code === 'cannot_change_own_access' ||
       code === 'cannot_disable_self' ||
       code === 'cannot_demote_self'

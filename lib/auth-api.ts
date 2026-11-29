@@ -1,6 +1,8 @@
 /**
  * Typed client for the cookie-based Next.js auth API.
- * Route handlers, middleware, and the FastAPI proxy are not implemented here.
+ * The session cookie is `h3_session` (httpOnly). This module never reads it.
+ * The browser sends it automatically; identity comes from GET /api/auth/me.
+ * Route handlers, middleware, and the FastAPI proxy live on feature/auth-tunnel.
  */
 
 import { apiFetch } from '@/lib/api-client'

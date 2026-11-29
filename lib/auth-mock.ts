@@ -150,7 +150,9 @@ export function mockChangePassword(currentPassword: string, newPassword: string)
   const store = readStore()
   const user = store.users.find((item) => item.id === store.sessionUserId)
   if (!user) fail(401, 'unauthorized', 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่')
-  if (newPassword.length < 8) fail(400, 'password_too_short', changePasswordErrorCopy('password_too_short'))
+  if (newPassword.length < 8 || newPassword === 'changeme') {
+    fail(400, 'password_too_short', changePasswordErrorCopy('password_too_short'))
+  }
   if (user.password !== currentPassword) {
     fail(400, 'invalid_current_password', changePasswordErrorCopy('invalid_current_password'))
   }
@@ -173,10 +175,12 @@ export function mockCreateUser(input: CreateUserInput): AdminUser {
   if (session.role !== 'ADMIN') fail(403, 'forbidden', adminErrorCopy(403, 'forbidden'))
   const email = input.email.trim().toLowerCase()
   if (store.users.some((item) => item.email.toLowerCase() === email)) {
-    fail(409, 'email_exists', adminErrorCopy(409, 'email_exists'))
+    fail(409, 'email_taken', adminErrorCopy(409, 'email_taken'))
   }
   if (!isRole(input.role)) fail(400, 'invalid_role', 'invalid_role')
-  if (input.password.length < 8) fail(400, 'password_too_short', changePasswordErrorCopy('password_too_short'))
+  if (input.password.length < 8 || input.password === 'changeme') {
+    fail(400, 'password_too_short', changePasswordErrorCopy('password_too_short'))
+  }
   const created: MockRecord = {
     id: `usr_${Math.random().toString(36).slice(2, 10)}`,
     email,
@@ -204,7 +208,7 @@ export function mockUpdateUser(id: string, patch: UpdateUserInput): AdminUser {
   if (demotesSelf || disablesSelf) {
     fail(400, 'cannot_change_own_access', adminErrorCopy(400, 'cannot_change_own_access'))
   }
-  if (patch.password !== undefined && patch.password.length < 8) {
+  if (patch.password !== undefined && (patch.password.length < 8 || patch.password === 'changeme')) {
     fail(400, 'password_too_short', changePasswordErrorCopy('password_too_short'))
   }
   if (patch.name !== undefined) user.name = patch.name.trim() ? patch.name.trim() : null

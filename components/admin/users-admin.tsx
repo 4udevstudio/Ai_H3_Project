@@ -22,7 +22,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { APP_NAME } from '@/lib/app-config'
 import { createUser, listUsers, updateUser } from '@/lib/auth-api'
-import { AuthRequestError, type AdminUser, type Role } from '@/lib/auth-types'
+import { AuthRequestError, EMAIL_IN_USE_MESSAGE, newPasswordError, type AdminUser, type Role } from '@/lib/auth-types'
 import { cn } from '@/lib/utils'
 
 function formatWhen(iso: string | null): string {
@@ -135,17 +135,20 @@ function CreateUserForm({
   const [password, setPassword] = React.useState('')
   const [role, setRole] = React.useState<Role>('USER')
   const [error, setError] = React.useState<string | null>(null)
+  const [emailError, setEmailError] = React.useState<string | null>(null)
   const [pending, setPending] = React.useState(false)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setError(null)
+    setEmailError(null)
     if (!email.trim().includes('@')) {
-      setError('กรุณากรอกอีเมลให้ถูกต้อง')
+      setEmailError('กรุณากรอกอีเมลให้ถูกต้อง')
       return
     }
-    if (password.length < 8) {
-      setError('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร')
+    const passwordError = newPasswordError(password)
+    if (passwordError) {
+      setError(passwordError)
       return
     }
     setPending(true)
@@ -160,6 +163,10 @@ function CreateUserForm({
       onCreated(created)
       onClose()
     } catch (err) {
+      if (err instanceof AuthRequestError && (err.status === 409 || err.code === 'email_taken')) {
+        setEmailError(EMAIL_IN_USE_MESSAGE)
+        return
+      }
       setError(err instanceof AuthRequestError ? err.message : 'สร้างผู้ใช้ไม่สำเร็จ')
     } finally {
       setPending(false)
@@ -186,7 +193,26 @@ function CreateUserForm({
           อีเมล
           <span className="text-[11px] font-normal tracking-wide text-muted-foreground">Email</span>
         </span>
-        <Input id="create-email" type="email" required value={email} disabled={pending} autoComplete="off" onChange={(event) => setEmail(event.target.value)} className="h-11" />
+        <Input
+          id="create-email"
+          type="email"
+          required
+          value={email}
+          disabled={pending}
+          autoComplete="off"
+          aria-invalid={emailError ? true : undefined}
+          aria-describedby={emailError ? 'create-email-error' : undefined}
+          onChange={(event) => {
+            setEmail(event.target.value)
+            setEmailError(null)
+          }}
+          className="h-11"
+        />
+        {emailError ? (
+          <span id="create-email-error" role="alert" className="text-xs font-normal text-destructive">
+            {emailError}
+          </span>
+        ) : null}
       </label>
       <label className="grid gap-1.5 text-sm font-medium" htmlFor="create-name">
         <span className="flex items-baseline justify-between">
@@ -234,9 +260,12 @@ function EditUserForm({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setError(null)
-    if (password && password.length < 8) {
-      setError('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร')
-      return
+    if (password) {
+      const passwordError = newPasswordError(password)
+      if (passwordError) {
+        setError(passwordError)
+        return
+      }
     }
     const patch: { name?: string; role?: Role; password?: string } = {}
     if (name.trim() !== (user.name ?? '')) patch.name = name.trim()

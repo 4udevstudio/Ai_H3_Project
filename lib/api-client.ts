@@ -1,6 +1,7 @@
 /**
  * Same-origin fetch for /api/*.
- * 401 (except POST /api/auth/login) redirects to /login?next=<path>.
+ * Middleware redirects pages to /login?next=<path> and returns 401 JSON for /api.
+ * This wrapper does the same for a 401 from any /api call except POST /api/auth/login.
  * 429 { error: "job_limit", limit, active } throws JobLimitError.
  */
 

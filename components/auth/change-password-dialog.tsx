@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { changePassword } from '@/lib/auth-api'
-import { AuthRequestError } from '@/lib/auth-types'
+import { AuthRequestError, newPasswordError } from '@/lib/auth-types'
 
 function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   const reduce = useReducedMotion()
@@ -29,8 +29,9 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setError(null)
-    if (newPassword.length < 8) {
-      setError('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร')
+    const passwordError = newPasswordError(newPassword)
+    if (passwordError) {
+      setError(passwordError)
       return
     }
     if (newPassword !== confirmPassword) {
