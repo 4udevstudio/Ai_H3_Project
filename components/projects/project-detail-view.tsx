@@ -103,31 +103,13 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
   }, [projectId])
 
   React.useEffect(() => {
-    let active = true
-    const pull = () => {
-      void Promise.all([
-        fetch(`/api/projects/${projectId}`, { cache: 'no-store' }),
-        fetch(`/api/projects/${projectId}/generations`, { cache: 'no-store' }),
-      ]).then(async ([pRes, gRes]) => {
-        if (!active) return
-        if (!pRes.ok || !gRes.ok) throw new Error(`HTTP ${pRes.status}/${gRes.status}`)
-        setProject((await pRes.json()) as ProjectDetail)
-        setGenerations((await gRes.json()) as GenerationItem[])
-        setError(null)
-      }).catch((err: unknown) => {
-        if (!active) return
-        setError(err instanceof Error ? err.message : 'โหลดไม่สำเร็จ')
-      }).finally(() => {
-        if (active) setLoading(false)
-      })
-    }
-    pull()
-    const id = window.setInterval(pull, 5000)
+    const kick = window.setTimeout(() => void loadAll(), 0)
+    const id = window.setInterval(() => void loadAll(), 5000)
     return () => {
-      active = false
+      window.clearTimeout(kick)
       window.clearInterval(id)
     }
-  }, [projectId])
+  }, [loadAll])
 
   const handleRemove = async (itemId: string) => {
     setRemovingId(itemId)

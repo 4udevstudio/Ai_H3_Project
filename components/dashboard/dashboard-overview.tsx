@@ -24,6 +24,7 @@ import {
   XCircle,
 } from 'lucide-react'
 
+import { useAuth } from '@/components/auth/auth-provider'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -96,6 +97,8 @@ function formatTime(iso: string | null): string {
 }
 
 export function DashboardOverview() {
+  const { user } = useAuth()
+  const ownQueue = user?.role !== 'ADMIN'
   const [videos, setVideos] = React.useState(0)
   const [projects, setProjects] = React.useState(0)
   const [frames, setFrames] = React.useState(0)
@@ -131,9 +134,12 @@ export function DashboardOverview() {
   }, [])
 
   React.useEffect(() => {
-    void load()
+    const kick = window.setTimeout(() => void load(), 0)
     const id = window.setInterval(() => void load(), REFRESH_MS)
-    return () => window.clearInterval(id)
+    return () => {
+      window.clearTimeout(kick)
+      window.clearInterval(id)
+    }
   }, [load])
 
   const running = jobs.filter((j) => j.status === 'RUNNING')
@@ -195,7 +201,9 @@ export function DashboardOverview() {
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">
-            ภาพรวมระบบทั้งหมด — วิดีโอ, โปรเจค, คิวงาน และกิจกรรมล่าสุด
+            {ownQueue
+              ? 'ภาพรวมงานของคุณ — วิดีโอ, โปรเจค, คิวของฉัน และกิจกรรมล่าสุด'
+              : 'ภาพรวมระบบทั้งหมด — วิดีโอ, โปรเจค, คิวของทุกคน และกิจกรรมล่าสุด'}
           </p>
         </CardHeader>
 
@@ -234,7 +242,7 @@ export function DashboardOverview() {
           <CardHeader className="border-b border-border bg-card/60 px-5 py-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <Activity className="h-4 w-4 text-primary" />
-              สถานะคิว
+              {ownQueue ? 'คิวของฉัน' : 'คิวทั้งหมด'}
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 p-5">

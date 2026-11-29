@@ -36,6 +36,7 @@ import {
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { JobLimitError } from '@/lib/api-client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import {
@@ -48,6 +49,12 @@ import {
 import { setChainHandoff } from '@/lib/chain-handoff'
 import { cn } from '@/lib/utils'
 import { useHotkeys } from '@/lib/use-hotkeys'
+
+function frameError(err: unknown, fallback: string): string {
+  if (err instanceof JobLimitError) return err.message
+  if (err instanceof Error && err.message) return err.message
+  return fallback
+}
 
 const REFRESH_INTERVAL_MS = 15000
 
@@ -153,9 +160,12 @@ export function FrameManager() {
   }, [])
 
   React.useEffect(() => {
-    void load()
+    const kick = window.setTimeout(() => void load(), 0)
     const id = window.setInterval(() => void load(), REFRESH_INTERVAL_MS)
-    return () => window.clearInterval(id)
+    return () => {
+      window.clearTimeout(kick)
+      window.clearInterval(id)
+    }
   }, [load])
 
   // ========================================
@@ -293,7 +303,7 @@ export function FrameManager() {
       if (lightboxPath === path) setLightboxPath(null)
       toast.success('ลบเฟรมแล้ว')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'ลบเฟรมไม่สำเร็จ')
+      toast.error(frameError(err, 'ลบเฟรมไม่สำเร็จ'))
     } finally {
       setDeletingPath(null)
       setConfirmPath(null)
@@ -310,7 +320,7 @@ export function FrameManager() {
       exitSelection()
       void load()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'ลบเฟรมไม่สำเร็จ')
+      toast.error(frameError(err, 'ลบเฟรมไม่สำเร็จ'))
     } finally {
       setDeletingBulk(false)
     }
@@ -326,7 +336,7 @@ export function FrameManager() {
         toast.error(res.warning || 'ส่งเข้า ComfyUI ไม่สำเร็จ')
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'ส่งเข้า ComfyUI ไม่สำเร็จ')
+      toast.error(frameError(err, 'ส่งเข้า ComfyUI ไม่สำเร็จ'))
     } finally {
       setSendingPath(null)
     }
@@ -354,7 +364,7 @@ export function FrameManager() {
       toast.success('เตรียมต่อคลิปแล้ว — ปรับ prompt แล้วกดสร้างวิดีโอได้เลย')
       router.push('/studio')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'ต่อคลิปไม่สำเร็จ')
+      toast.error(frameError(err, 'ต่อคลิปไม่สำเร็จ'))
     } finally {
       setChainingPath(null)
     }
