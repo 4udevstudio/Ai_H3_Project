@@ -97,7 +97,7 @@ export function ChangePasswordDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="border-primary/20 bg-card/95 shadow-2xl sm:max-w-md">
+      <DialogContent overlayClassName="bg-black/70" className="border-primary/25 bg-popover shadow-2xl sm:max-w-md">
         {open ? <ChangePasswordForm onClose={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>

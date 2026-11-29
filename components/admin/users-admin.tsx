@@ -508,7 +508,7 @@ export function UsersAdmin() {
       )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent data-testid="create-user-dialog" className="border-primary/20 bg-card/95 sm:max-w-md">
+        <DialogContent data-testid="create-user-dialog" overlayClassName="bg-black/70" className="border-primary/25 bg-popover shadow-2xl sm:max-w-md">
           {createOpen ? (
             <CreateUserForm
               key={createKey}
@@ -520,7 +520,7 @@ export function UsersAdmin() {
       </Dialog>
 
       <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null) }}>
-        <DialogContent className="border-primary/20 bg-card/95 sm:max-w-lg">
+        <DialogContent overlayClassName="bg-black/70" className="border-primary/25 bg-popover shadow-2xl sm:max-w-lg">
           {editing ? (
             <EditUserForm
               key={editing.id}

@@ -105,7 +105,7 @@ export function LoginScreen() {
             </h1>
             <p className="mt-5 max-w-md text-base text-muted-foreground sm:text-lg">{APP_TAGLINE}</p>
             <div className="mt-6 h-px w-24 bg-gradient-to-r from-primary to-transparent" />
-            <p className="mt-6 text-xs tracking-[0.18em] text-muted-foreground uppercase">{APP_CREDIT}</p>
+            <p className="mt-6 text-xs tracking-[0.18em] text-muted-foreground">{APP_CREDIT}</p>
           </motion.div>
           <motion.div {...fade(0.12)}>
             <form
