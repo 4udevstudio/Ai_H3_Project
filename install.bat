@@ -56,6 +56,13 @@ if not exist "backend\.env" (
   )
 )
 
+node scripts\ensure-internal-secret.mjs
+if errorlevel 1 (
+  echo [ERROR] Could not write INTERNAL_API_SECRET into .env
+  pause
+  exit /b 1
+)
+
 REM ---- 4) Backend config ----
 REM ระบบใช้ runtime backend URL (อ่านจาก URL หน้าเว็บอัตโนมัติ)
 REM ดังนั้นไม่ต้องสร้าง .env.local หรือตั้ง NEXT_PUBLIC_BACKEND_URL

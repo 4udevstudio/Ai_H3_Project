@@ -12,13 +12,20 @@ Description:
     - รองรับ LLM idle watchdog ถ้าไฟล์ llm_service มีฟังก์ชันนี้
 """
 import asyncio
+import hmac
+import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.core.env_files import load_env_files
+
+load_env_files()
 
 from app.core import config
 from app.routers import generations, jobs, llm, media, system, uploads, workflows
+from app.services import job_store
 from app.services.export_service import export_service
 from app.services.llm_service import llm_service
 from app.services.queue_service import queue_service
@@ -43,6 +50,9 @@ async def lifespan(app: FastAPI):
     for folder in ("videos", "thumbnails", "frames", "films", "audio"):
         (config.OUTPUTS_DIR / folder).mkdir(parents=True, exist_ok=True)
 
+    job_store.fail_interrupted()
+    queue_service.restore_queued(job_store.list_status("queued", "generate"))
+    export_service.restore_queued(job_store.list_status("queued", "export"))
     queue_service.start_worker()
     export_service.start()
 
@@ -79,19 +89,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# อนุญาตให้ Next.js เรียก backend นี้จากทุก origin ใน LAN
-# (localhost, 127.0.0.1, หรือ IP เครื่อง เช่น http://10.1.1.1:3000)
-#
-# Note:
-# - allow_origins=["*"] ต้องคู่กับ allow_credentials=False ตาม CORS spec
-# - แอปนี้ไม่ได้ใช้ cookie/auth ข้าม origin จึงไม่ต้องเปิด credentials
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+@app.middleware("http")
+async def require_internal_secret(request: Request, call_next):
+    if request.method == "GET" and request.url.path == "/health":
+        return await call_next(request)
+    secret = os.environ.get("INTERNAL_API_SECRET", "").strip()
+    if not secret:
+        return JSONResponse(status_code=503, content={"error": "internal_api_secret_unset"})
+    provided = request.headers.get("x-internal-secret", "")
+    if not provided or not hmac.compare_digest(provided.encode(), secret.encode()):
+        return JSONResponse(status_code=401, content={"error": "unauthorized"})
+    return await call_next(request)
 
 # ลงทะเบียน router แต่ละระบบ
 app.include_router(system.router, prefix="/api/system", tags=["system"])
@@ -101,6 +109,11 @@ app.include_router(uploads.router, prefix="/api/uploads", tags=["uploads"])
 app.include_router(workflows.router, prefix="/api/workflows", tags=["workflows"])
 app.include_router(media.router, prefix="/api/media", tags=["media"])
 app.include_router(jobs.router, prefix="/jobs", tags=["jobs"])
+
+
+@app.get("/health", summary="Liveness without the internal secret")
+def liveness():
+    return {"status": "ok"}
 
 
 @app.get("/", summary="หน้ารากของ backend")

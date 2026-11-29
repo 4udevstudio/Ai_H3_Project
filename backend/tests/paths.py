@@ -23,6 +23,9 @@ def _ensure_env() -> Path:
     os.environ["COMFYUI_OUTPUT_DIR"] = str(root / "comfy" / "output")
     os.environ["COMFYUI_MODE"] = "local"
     os.environ["COMFYUI_API_BASE_URL"] = "http://127.0.0.1:9"
+    os.environ["INTERNAL_API_SECRET"] = "test-internal-secret"
+    os.environ["JOB_DB_PATH"] = str(root / "jobs.sqlite")
+    os.environ.setdefault("MAX_ACTIVE_JOBS_PER_USER", "3")
 
     for folder in (
         outputs / "videos",

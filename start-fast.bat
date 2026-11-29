@@ -52,7 +52,7 @@ if errorlevel 1 (
 )
 
 REM ---- Start Backend ----
-start "H3 Backend" cmd /k "title H3 Backend && cd /d "%~dp0backend" && set PYTHONUNBUFFERED=1 && call venv\Scripts\activate.bat && uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-level info"
+start "H3 Backend" cmd /k "title H3 Backend && cd /d "%~dp0backend" && set PYTHONUNBUFFERED=1 && call venv\Scripts\activate.bat && uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level info"
 
 REM ---- Start Frontend (ข้าม build) ----
 timeout /t 2 /nobreak >nul

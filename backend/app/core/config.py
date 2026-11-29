@@ -617,15 +617,33 @@ FFMPEG_SEARCH_PATHS = [
 ]
 
 
+def cloudflare_access_configured() -> bool:
+    client_id = os.environ.get("CF_ACCESS_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("CF_ACCESS_CLIENT_SECRET", "").strip()
+    return bool(client_id and client_secret)
+
+
+def connection_transport() -> str:
+    if not COMFYUI_IS_REMOTE:
+        return "local"
+    if cloudflare_access_configured():
+        return "cloudflare"
+    if RUNPOD_POD_ID or "runpod.net" in COMFYUI_API_BASE_URL:
+        return "runpod"
+    return "remote"
+
+
 def get_connection_snapshot() -> dict[str, Any]:
     return {
         "mode": COMFYUI_MODE,
+        "transport": connection_transport(),
         "is_remote": COMFYUI_IS_REMOTE,
         "base_url": COMFYUI_API_BASE_URL,
         "runpod_pod_id": RUNPOD_POD_ID,
         "runpod_proxy_domain": RUNPOD_PROXY_DOMAIN,
         "runpod_http_port": RUNPOD_HTTP_PORT,
         "has_auth_token": bool(COMFYUI_AUTH_TOKEN),
+        "cloudflare_access": cloudflare_access_configured(),
         "request_timeout_seconds": (
             COMFYUI_REMOTE_REQUEST_TIMEOUT_SECONDS if COMFYUI_IS_REMOTE else COMFYUI_REQUEST_TIMEOUT_SECONDS
         ),

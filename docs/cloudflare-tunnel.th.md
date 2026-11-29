@@ -9,7 +9,7 @@ Based on Ai-H3-Studio-Generator by Ton (MIT) ใบอนุญาตต้น�
 อุโมงค์เผยแพร่เฉพาะเว็บ Next.js ที่ `http://localhost:3000` FastAPI (`127.0.0.1:8000`) และ ComfyUI (`127.0.0.1:8188`) ไม่ถูกใส่ใน ingress
 
 ตัวอย่างคอนฟิก: `deploy/cloudflared/config.example.yml`  
-hostname ตัวอย่าง: `reelfire.example.com`  
+hostname ตัวอย่าง: `reelfire.4udevstudio.com`  
 ชื่อบริการตัวอย่างของ API: `reelfire-backend`
 
 ---
@@ -69,10 +69,10 @@ cloudflared tunnel create reelfire
 ผูก DNS:
 
 ```bash
-cloudflared tunnel route dns reelfire reelfire.example.com
+cloudflared tunnel route dns reelfire reelfire.4udevstudio.com
 ```
 
-เปลี่ยน `reelfire.example.com` เป็นโฮสต์จริงของคุณ คำสั่งนี้สร้างระเบียน CNAME ชี้มาที่อุโมงค์
+เปลี่ยน `reelfire.4udevstudio.com` เป็นโฮสต์จริงของคุณ คำสั่งนี้สร้างระเบียน CNAME ชี้มาที่อุโมงค์
 
 ---
 
@@ -93,7 +93,7 @@ ingress ต้องมีแค่เว็บ แล้วปิดท้า�
 
 ```yaml
 ingress:
-  - hostname: reelfire.example.com
+  - hostname: reelfire.4udevstudio.com
     service: http://localhost:3000
   - service: http_status:404
 ```
@@ -106,7 +106,7 @@ ingress:
 cloudflared tunnel --config /etc/cloudflared/config.yml run
 ```
 
-เปิด `https://reelfire.example.com` ต้องเห็นหน้าเว็บ ReelFire
+เปิด `https://reelfire.4udevstudio.com` ต้องเห็นหน้าเว็บ ReelFire
 
 ---
 
@@ -171,7 +171,7 @@ curl -m 5 http://<public-ip>:8000/health
 curl -m 5 http://<public-ip>:8188
 ```
 
-ทั้งคู่ต้องติดต่อไม่ได้ (timeout หรือ connection refused) เข้าเว็บได้ทาง `https://reelfire.example.com` เท่านั้น
+ทั้งคู่ต้องติดต่อไม่ได้ (timeout หรือ connection refused) เข้าเว็บได้ทาง `https://reelfire.4udevstudio.com` เท่านั้น
 
 บนเครื่องตัวเอง `curl http://127.0.0.1:8000/health` ยังต้องตอบได้
 
@@ -183,7 +183,7 @@ curl -m 5 http://<public-ip>:8188
 
 ```bash
 # ตัวอย่าง ไม่ใช่ค่าจริง
-APP_URL=https://reelfire.example.com
+PUBLIC_APP_URL=https://reelfire.4udevstudio.com
 ```
 
 คุกกี้เซสชันเป็น `Secure` เมื่อผู้ใช้เข้าผ่าน HTTPS หรือเมื่อมี `X-Forwarded-Proto: https` ซึ่ง Cloudflare Tunnel ส่งให้ บน `localhost` คุกกี้ไม่บังคับ Secure เพื่อให้พัฒนาในเครื่องได้
@@ -197,7 +197,7 @@ APP_URL=https://reelfire.example.com
 Zero Trust สามารถบังคับให้คนเข้าโดเมนยืนยันอีเมลก่อนถึงหน้าล็อกอินของ ReelFire
 
 1. เปิด Cloudflare Zero Trust → Access → Applications → Add an application → Self-hosted
-2. โดเมน `reelfire.example.com`
+2. โดเมน `reelfire.4udevstudio.com`
 3. สร้างนโยบาย Allow แบบ Emails หรือ One-time PIN แล้วใส่รายชื่ออีเมลที่อนุญาต
 4. บันทึก แล้วลองเปิดโฮสต์ในหน้าต่างไม่ระบุตัวตน ต้องขึ้นหน้า OTP ก่อนถึง ReelFire
 
@@ -222,3 +222,6 @@ Zero Trust สามารถบังคับให้คนเข้าโด
 sudo journalctl -u cloudflared -n 80 --no-pager
 sudo journalctl -u reelfire-backend -n 80 --no-pager
 ```
+
+
+รหัส `changeme` ใช้ล็อกอินไม่ได้ ถ้า production และยังไม่ตั้ง SEED_ADMIN_PASSWORD ที่ยาวอย่างน้อย 12 ตัว ระบบจะปฏิเสธการล็อกอินทั้งหมด

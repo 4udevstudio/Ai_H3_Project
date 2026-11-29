@@ -7,7 +7,7 @@
  * Browser media URLs are built separately in lib/files.ts.
  */
 
-export type BackendUser = { id: string } | null | undefined
+export type BackendUser = { id: string; role?: string } | null | undefined
 
 const DEFAULT_COMPUTE_URL = 'http://127.0.0.1:8000'
 
@@ -118,11 +118,19 @@ function errorMessage(data: { detail?: unknown; error?: unknown }, fallback: str
   return fallback
 }
 
-function withBackendHeaders(init: RequestInit | undefined, user: BackendUser): RequestInit {
-  const headers = new Headers(init?.headers)
+export function requireInternalSecret(): string {
   const secret = (process.env.INTERNAL_API_SECRET ?? '').trim()
-  if (secret) headers.set('X-Internal-Secret', secret)
+  if (!secret) {
+    throw new ComputeConnectionError('INTERNAL_API_SECRET is not set')
+  }
+  return secret
+}
+
+export function withBackendHeaders(init: RequestInit | undefined, user: BackendUser): RequestInit {
+  const headers = new Headers(init?.headers)
+  headers.set('X-Internal-Secret', requireInternalSecret())
   if (user?.id) headers.set('X-User-Id', user.id)
+  if (user?.role) headers.set('X-User-Role', user.role)
   return { ...init, headers }
 }
 
@@ -294,7 +302,7 @@ export async function uploadAudio(file: File, user?: BackendUser): Promise<{ aud
 export function computeFailureStatus(error: unknown): number {
   if (error instanceof ComputeConnectionError) return 503
   if (error instanceof ComputeRequestError) {
-    if (error.status === 400 || error.status === 404 || error.status === 503) return error.status
+    if ([400, 401, 403, 404, 429, 503].includes(error.status)) return error.status
     if (error.status >= 500) return 502
     return error.status
   }

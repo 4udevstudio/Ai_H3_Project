@@ -1,20 +1,18 @@
 /**
- * Auth integration point.
- *
- * The auth branch owns `lib/auth.ts` and should replace the body of
- * `getRequestUser` with `getCurrentUser(req)`. Do not add `lib/auth.ts` here.
- *
- * A null user means auth is off: every row is visible, and new films, jobs,
- * and renders are stored with `userId = null`.
+ * Auth integration point used by the database routes.
+ * Admin sees every row. A user sees only their own. Null means no session.
  */
+import { getCurrentUser, type UserRole } from '@/lib/auth'
+
 export type RequestUser = {
   id: string
-  role: 'ADMIN' | 'USER'
+  role: UserRole
 }
 
 export async function getRequestUser(req?: Request): Promise<RequestUser | null> {
-  void req
-  return null
+  const user = await getCurrentUser(req)
+  if (!user) return null
+  return { id: user.id, role: user.role }
 }
 
 /**

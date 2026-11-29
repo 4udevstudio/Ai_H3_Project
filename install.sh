@@ -56,6 +56,8 @@ copy_if_missing() {
 
 copy_if_missing ".env" ".env.example"
 copy_if_missing "backend/.env" "backend/.env.example"
+
+node "$ROOT/scripts/ensure-internal-secret.mjs"
 copy_if_missing "backend/config.json" "backend/config.example.json"
 echo "[!] Edit backend/config.json so comfyui_root and comfyui_input_dir match this machine."
 echo "[!] Leave ffmpeg_path empty when ffmpeg is already on PATH."

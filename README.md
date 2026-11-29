@@ -170,7 +170,9 @@ SEED_ADMIN_PASSWORD=
 INTERNAL_API_SECRET=
 ```
 
-Postgres จาก `docker-compose.yml` ฟังเฉพาะ `127.0.0.1:5432` รหัส `reelfirepassword` เป็นค่าเริ่มต้นเมื่อไม่ได้ตั้ง `POSTGRES_PASSWORD` ผู้ใช้ตัวอย่างหลัง seed คือ `admin@reelfire.local` แฮชด้วย bcryptjs 10 rounds ถ้าไม่ตั้ง `SEED_ADMIN_PASSWORD` สคริปต์ seed จะสุ่มรหัสอย่างน้อย 20 ตัว (URL-safe) แล้วพิมพ์ครั้งเดียวให้เก็บไว้ การ seed ซ้ำจะไม่เปลี่ยนรหัสที่มีอยู่แล้ว รายละเอียดตารางอยู่ใน `docs/DATABASE.md`
+Postgres จาก `docker-compose.yml` ฟังเฉพาะ `127.0.0.1:5432` รหัส `reelfirepassword` เป็นค่าเริ่มต้นเมื่อไม่ได้ตั้ง `POSTGRES_PASSWORD` ผู้ใช้ตัวอย่างหลัง seed คือ `admin@reelfire.local` แฮชด้วย bcryptjs 10 rounds รหัสที่ผู้ใช้ตั้งใหม่ใช้ 12 rounds และ `bcryptjs.compare` ตรวจได้ทั้งสองแบบ ถ้าไม่ตั้ง `SEED_ADMIN_PASSWORD` สคริปต์ seed จะสุ่มรหัสอย่างน้อย 20 ตัว (URL-safe) แล้วพิมพ์ครั้งเดียวให้เก็บไว้ การ seed ซ้ำจะไม่เปลี่ยนรหัสที่มีอยู่แล้ว รหัส `changeme` ใช้ล็อกอินไม่ได้ และถ้า `NODE_ENV=production` โดยที่ `SEED_ADMIN_PASSWORD` ว่างหรือสั้นกว่า 12 ตัว ระบบจะปฏิเสธการล็อกอินทั้งหมด สร้างแอดมินคนแรกได้ด้วย `npm run create-admin` เมื่อตั้ง `ADMIN_EMAIL` และ `ADMIN_PASSWORD` (ยาวอย่างน้อย 12 ตัว) และยังไม่มีผู้ใช้ในตาราง รายละเอียดตารางอยู่ใน `docs/DATABASE.md`
+
+FastAPI ฟัง `127.0.0.1:8000` ทุกสคริปต์เริ่ม ถ้า `INTERNAL_API_SECRET` ว่าง ทุกเส้นทางยกเว้น `GET /health` ได้ 503 `install.sh` จะสุ่มค่านี้ใส่ `.env` เมื่อยังว่างหรือยังเป็นข้อความตัวอย่าง
 
 ### ความปลอดภัยก่อนเปิดออกอินเทอร์เน็ต
 
@@ -245,7 +247,7 @@ Edit `backend/config.json` so `comfyui_root` and `comfyui_input_dir` point at th
 
 A systemd unit for the API can be named `reelfire-backend` (for example `reelfire-backend.service`), running uvicorn from `backend/venv` on `127.0.0.1:8000`. ComfyUI should be started with `--listen 127.0.0.1`.
 
-Publishing the site to the internet: [docs/cloudflare-tunnel.th.md](docs/cloudflare-tunnel.th.md). The example tunnel only exposes `reelfire.example.com` → `http://localhost:3000`.
+Publishing the site: [docs/cloudflare-tunnel.th.md](docs/cloudflare-tunnel.th.md) (`reelfire.4udevstudio.com` → `http://localhost:3000`). A separate GPU PC: [docs/remote-comfyui.th.md](docs/remote-comfyui.th.md) (`comfy.4udevstudio.com` stays behind Cloudflare Access).
 
 ---
 

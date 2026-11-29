@@ -51,6 +51,7 @@ class ExportJob:
     width: int
     height: int
     fps: int
+    user_id: str | None = None
     status: str = "queued"
     progress: int = 0
     error: str | None = None
@@ -61,6 +62,8 @@ class ExportJob:
         with self._lock:
             for key, value in changes.items():
                 setattr(self, key, value)
+        from app.services.job_store import save_export_job
+        save_export_job(self)
 
     def view(self) -> dict[str, Any]:
         with self._lock:
@@ -115,11 +118,14 @@ class ExportService:
         width: int | None = None,
         height: int | None = None,
         fps: int | None = None,
+        user_id: str | None = None,
     ) -> str:
         prepared = _prepare_request(clips, audio_path, audio_volume, width, height, fps)
-        job = ExportJob(id=str(uuid.uuid4()), **prepared)
+        job = ExportJob(id=str(uuid.uuid4()), user_id=user_id, **prepared)
         with self._lock:
             self._jobs[job.id] = job
+        from app.services.job_store import save_export_job
+        save_export_job(job)
         self.start()
         return job.id
 
@@ -129,6 +135,49 @@ class ExportService:
         if job is None:
             return None
         return job.view()
+
+    def restore_queued(self, rows: list[dict[str, Any]]) -> None:
+        from app.services.film_paths import FilmPathError, resolve_shared_file
+        from app.services.job_store import upsert
+
+        with self._lock:
+            for row in rows:
+                if row["id"] in self._jobs:
+                    continue
+                payload = row.get("payload") or {}
+                try:
+                    clips = [
+                        ExportClip(
+                            path=resolve_shared_file(str(item.get("path") or "")),
+                            order=int(item.get("order") or 0),
+                            transition=str(item.get("transition") or "none"),
+                            transition_duration=float(item.get("transition_duration") or 0),
+                            index=int(item.get("index") or 0),
+                        )
+                        for item in (payload.get("clips") or [])
+                    ]
+                except (FilmPathError, OSError, TypeError, ValueError):
+                    upsert(
+                        job_id=row["id"],
+                        kind="export",
+                        user_id=row.get("user_id"),
+                        status="failed",
+                        progress=100,
+                        error="clip missing after restart",
+                        payload=payload,
+                    )
+                    continue
+                audio = payload.get("audio_path")
+                self._jobs[row["id"]] = ExportJob(
+                    id=row["id"],
+                    clips=clips,
+                    audio_path=Path(audio) if audio else None,
+                    audio_volume=float(payload.get("audio_volume") or 1),
+                    width=int(payload.get("width") or DEFAULT_WIDTH),
+                    height=int(payload.get("height") or DEFAULT_HEIGHT),
+                    fps=int(payload.get("fps") or DEFAULT_FPS),
+                    user_id=row.get("user_id"),
+                )
 
     def reset(self) -> None:
         """Drop queued bookkeeping. Used by tests between cases."""

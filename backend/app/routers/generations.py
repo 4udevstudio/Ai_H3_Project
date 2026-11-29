@@ -17,10 +17,12 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.services import workflow_service
+from app.services.access import actor_from, job_limit_response
 from app.services.queue_service import queue_service
 
 router = APIRouter()
@@ -70,18 +72,21 @@ class CreateGenerationRequest(BaseModel):
 
 @router.get("/", summary="ดึงรายการงานในคิว")
 def list_generations(
+    request: Request,
     limit: int = Query(100, ge=1, le=500, description="จำนวนงานสูงสุด"),
 ) -> list[dict[str, Any]]:
     """
     คืนรายการงานทั้งหมดใน queue เรียงจากใหม่ไปเก่า
     """
-    return queue_service.list_jobs(limit=limit)
+    user_id, is_admin = actor_from(request)
+    return queue_service.list_jobs(limit=limit, user_id=user_id, is_admin=is_admin)
 
 
-@router.post("/", summary="สร้างงานใหม่เข้าคิว")
+@router.post("/", summary="สร้างงานใหม่เข้าคิว", response_model=None)
 def create_generation(
     payload: CreateGenerationRequest,
-) -> dict[str, Any]:
+    request: Request,
+) -> dict[str, Any] | JSONResponse:
     """
     สร้างงาน generate ใหม่เข้า queue
     """
@@ -102,6 +107,10 @@ def create_generation(
                 detail="FL2VA ต้องมี first frame หรือ last frame อย่างน้อย 1 รูป",
             )
 
+    user_id, _is_admin = actor_from(request)
+    limited = job_limit_response(user_id)
+    if limited is not None:
+        return limited
     return queue_service.create_job(
         prompt=payload.prompt,
         type_=wtype,
@@ -117,6 +126,7 @@ def create_generation(
         audio_reference_names=payload.audio_reference_names,
         first_frame_name=payload.first_frame_name,
         last_frame_name=payload.last_frame_name,
+        user_id=user_id,
     )
 
 
@@ -138,36 +148,41 @@ def clear_finished_generations() -> dict[str, int]:
 
 
 @router.get("/{job_id}", summary="ดึงงานตาม id")
-def get_generation(job_id: str) -> dict[str, Any]:
+def get_generation(job_id: str, request: Request) -> dict[str, Any]:
     """
     คืนข้อมูลงานตาม id
     """
+    user_id, is_admin = actor_from(request)
+    if not queue_service.owns(job_id, user_id, is_admin):
+        raise HTTPException(status_code=404, detail="ไม่พบงานใน queue")
     job = queue_service.get_job(job_id)
-
     if job is None:
         raise HTTPException(status_code=404, detail="ไม่พบงานใน queue")
-
     return job
 
 
 @router.post("/{job_id}/cancel", summary="ยกเลิกงาน")
-def cancel_generation(job_id: str) -> dict[str, Any]:
+def cancel_generation(job_id: str, request: Request) -> dict[str, Any]:
     """
     ยกเลิกงานตาม id ถ้ายังไม่เสร็จ
     """
+    user_id, is_admin = actor_from(request)
+    if not queue_service.owns(job_id, user_id, is_admin):
+        raise HTTPException(status_code=404, detail="ไม่พบงานใน queue")
     job = queue_service.cancel_job(job_id)
-
     if job is None:
         raise HTTPException(status_code=404, detail="ไม่พบงานใน queue")
-
     return job
 
 
 @router.delete("/{job_id}", summary="ลบงานออกจากคิว")
-def delete_generation(job_id: str) -> dict[str, bool]:
+def delete_generation(job_id: str, request: Request) -> dict[str, bool]:
     """
     ลบงานออกจาก queue ตาม id
     """
+    user_id, is_admin = actor_from(request)
+    if not queue_service.owns(job_id, user_id, is_admin):
+        raise HTTPException(status_code=404, detail="ไม่พบงานใน queue")
     deleted = queue_service.delete_job(job_id)
 
     if not deleted:

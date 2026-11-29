@@ -61,11 +61,14 @@ def _fetch_url(url: str, timeout: float) -> tuple[int, str]:
     Returns:
         tuple of HTTP status code and response body text
     """
+    from app.services.comfyui_client import comfy_auth_headers
+
     request = urllib.request.Request(
         url,
         headers={
             "Accept": "application/json, text/html;q=0.9, */*;q=0.8",
-            "User-Agent": "MiniMax-H3-Studio-Backend/0.1",
+            "User-Agent": "ReelFire-API/0.1",
+            **comfy_auth_headers(),
         },
     )
 

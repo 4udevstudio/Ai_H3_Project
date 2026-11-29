@@ -10,6 +10,6 @@ tunnel: <TUNNEL_ID>
 credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
 
 ingress:
-  - hostname: reelfire.example.com
+  - hostname: reelfire.4udevstudio.com
     service: http://localhost:3000
   - service: http_status:404
