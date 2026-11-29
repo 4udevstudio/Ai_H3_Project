@@ -28,6 +28,8 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { JobLimitError } from '@/lib/api-client'
+
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -1053,7 +1055,8 @@ export function ShortFilmStudio() {
       toast.success(`ฉาก ${i + 1} เข้าคิวแล้ว`)
       return job.id
     } catch (e) {
-      toast.error(`ฉาก ${i + 1}: ${e instanceof Error ? e.message : 'ส่งไม่สำเร็จ'}`)
+      const message = e instanceof JobLimitError ? e.message : e instanceof Error ? e.message : 'ส่งไม่สำเร็จ'
+      toast.error(`ฉาก ${i + 1}: ${message}`)
       return null
     } finally {
       setSubmittingScene(null)

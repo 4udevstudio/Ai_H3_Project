@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { backendFetch } from '@/lib/backend-server'
 import { errorResponse } from '@/lib/db/route'
 import { prisma } from '@/lib/prisma'
 import { ownerWhere, requireRequestUser, type RequestUser } from '@/lib/request-user'
@@ -41,8 +42,6 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     return errorResponse(error)
   }
 }
-
-import { backendFetch } from '@/lib/backend-server'
 
 export async function DELETE(
   req: NextRequest,

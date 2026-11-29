@@ -16,6 +16,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Toaster } from 'sonner'
 
+import { AuthProvider } from '@/components/auth/auth-provider'
 import { QueueHistorySync } from '@/components/layout/queue-history-sync'
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopBar } from '@/components/layout/topbar'
@@ -54,6 +55,7 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
   }, [mobileOpen, close])
 
   return (
+    <AuthProvider>
     <div className="studio-canvas flex min-h-0 flex-1 overflow-hidden text-foreground">
       {/* ===== Sidebar ถาวร (Desktop) ===== */}
       <div className="hidden h-full md:block">
@@ -123,5 +125,6 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
 
       <Toaster position="top-right" richColors closeButton />
     </div>
+    </AuthProvider>
   )
 }

@@ -31,6 +31,7 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { getMediaUrl } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 
 interface ProjectDetail {
@@ -58,17 +59,6 @@ interface GenerationItem {
   status: string
   createdAt: string
   completedAt: string | null
-}
-
-const BACKEND_URL =
-  typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:8000`
-    : 'http://127.0.0.1:8000'
-
-function getMediaUrl(p?: string | null): string | null {
-  if (!p) return null
-  if (/^https?:\/\//i.test(p)) return p
-  return `${BACKEND_URL}/api/media/${p.replace(/^\/+/, '')}`
 }
 
 function formatDuration(s: number | null): string {

@@ -30,12 +30,13 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { useAuth } from '@/components/auth/auth-provider'
 import { Button } from '@/components/ui/button'
+import { JobLimitError } from '@/lib/api-client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  BACKEND_URL,
   cancelGeneration,
   checkBackendHealth,
   clearFinishedGenerations,
@@ -51,6 +52,15 @@ import { useHotkeys } from '@/lib/use-hotkeys'
 import { DropZone } from '@/components/ui/drop-zone'
 import { PromptEnhanceDialog } from '@/components/studio/prompt-enhance-dialog'
 import { cn } from '@/lib/utils'
+
+function queueFailure(err: unknown, fallback: string): string {
+  if (err instanceof JobLimitError) return err.message
+  const message = err instanceof Error ? err.message : ''
+  if (/\bHTTP (403|404)\b/.test(message)) {
+    return 'ไม่พบงานนี้ หรือคุณไม่มีสิทธิ์จัดการงานของคนอื่น'
+  }
+  return message || fallback
+}
 
 // ========================================
 // Constants
@@ -317,6 +327,8 @@ function FrameSlotCard(props: {
 // ========================================
 
 export function GenerationForm() {
+  const { user } = useAuth()
+  const ownQueue = user?.role !== 'ADMIN'
   const [prompt, setPrompt] = React.useState('')
   const [negativePrompt, setNegativePrompt] = React.useState('')
   const [type, setType] = React.useState<GenerationType>(DEFAULT_TYPE)
@@ -545,7 +557,7 @@ export function GenerationForm() {
       toast.success('ส่งคำขอยกเลิกแล้ว')
       await loadJobs()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'ยกเลิกงานไม่สำเร็จ')
+      toast.error(queueFailure(err, 'ยกเลิกงานไม่สำเร็จ'))
     }
   }
 
@@ -555,7 +567,7 @@ export function GenerationForm() {
       setJobs((prev) => prev.filter((j) => j.id !== jobId))
       toast.success('ลบงานออกจาก queue แล้ว')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'ลบงานไม่สำเร็จ')
+      toast.error(queueFailure(err, 'ลบงานไม่สำเร็จ'))
     }
   }
 
@@ -563,9 +575,9 @@ export function GenerationForm() {
     try {
       await clearFinishedGenerations()
       await loadJobs()
-      toast.success('ล้างงานเสร็จแล้ว')
+      toast.success(ownQueue ? 'ล้างงานที่เสร็จของฉันแล้ว' : 'ล้างงานที่เสร็จทั้งหมดแล้ว')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'ล้างงานไม่สำเร็จ')
+      toast.error(queueFailure(err, 'ล้างงานไม่สำเร็จ'))
     }
   }
 
@@ -578,7 +590,7 @@ export function GenerationForm() {
     setError(null)
 
     if (!backendOk) {
-      const msg = 'FastAPI backend ยังไม่พร้อม กรุณาเปิด backend ที่ port 8000 ก่อน'
+      const msg = 'เซิร์ฟเวอร์สร้างวิดีโอยังไม่พร้อม กรุณาเปิด FastAPI ก่อน'
       setError(msg)
       toast.error(msg)
       return
@@ -664,7 +676,7 @@ export function GenerationForm() {
       setJobs((prev) => [job, ...prev.filter((item) => item.id !== job.id)])
       toast.success('เพิ่มงานเข้าคิวเรียบร้อย')
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'สร้างงานไม่สำเร็จ'
+      const msg = queueFailure(err, 'สร้างงานไม่สำเร็จ')
       setError(msg)
       toast.error(msg)
     } finally {
@@ -1225,17 +1237,19 @@ export function GenerationForm() {
       <Card className="shadow-lg">
         <CardHeader className="border-b border-border bg-card/60 backdrop-blur">
           <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-xl">Generation Queue</CardTitle>
+            <CardTitle className="text-xl">{ownQueue ? 'คิวของฉัน' : 'คิวทั้งหมด'}</CardTitle>
 
             {hasFinished && (
               <Button type="button" variant="ghost" size="sm" onClick={handleClearFinishedJobs}>
-                ล้างงานเสร็จ
+                {ownQueue ? 'ล้างงานที่เสร็จของฉัน' : 'ล้างงานที่เสร็จทั้งหมด'}
               </Button>
             )}
           </div>
 
           <p className="text-sm text-muted-foreground">
-            แสดงสถานะคิวงานจาก ComfyUI แบบ real-time (poll ทุก 2 วินาที)
+            {ownQueue
+              ? 'แสดงเฉพาะงานของคุณ สูงสุด 3 งานที่กำลังทำ — อัปเดตทุก 2 วินาที'
+              : 'แสดงงานของทุกคน — อัปเดตทุก 2 วินาที'}
           </p>
         </CardHeader>
 

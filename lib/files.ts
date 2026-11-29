@@ -2,19 +2,14 @@
  * Browser URLs for files the compute service stored under outputs/.
  *
  * FastAPI serves them at /api/media/{videos|frames|films|audio|thumbnails}/<file>.
- * The database stores the outputs-relative path (videos/clip.mp4). The public
- * host is NEXT_PUBLIC_BACKEND_URL, then BACKEND_URL, then http://127.0.0.1:8000.
+ * The database stores the outputs-relative path (videos/clip.mp4).
+ * Browser URLs go through the same-origin proxy `/api/backend`.
  */
-const DEFAULT_PUBLIC_URL = 'http://127.0.0.1:8000'
-
 const MEDIA_TYPES = new Set(['videos', 'thumbnails', 'frames', 'films', 'audio', 'references'])
 
+/** Same-origin proxy prefix. Never a FastAPI or ComfyUI host. */
 export function publicBackendUrl(): string {
-  const fromPublic = (process.env.NEXT_PUBLIC_BACKEND_URL ?? '').trim()
-  if (fromPublic) return fromPublic.replace(/\/+$/, '')
-  const fromBackend = (process.env.BACKEND_URL ?? '').trim()
-  if (fromBackend) return fromBackend.replace(/\/+$/, '')
-  return DEFAULT_PUBLIC_URL
+  return '/api/backend'
 }
 
 function outputsRelative(value: string | null | undefined): string | null {

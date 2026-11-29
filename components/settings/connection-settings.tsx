@@ -17,14 +17,25 @@ import * as React from 'react'
 import { AlertCircle, Cloud, Loader2, Monitor, PlugZap, Save, X } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { useAuth } from '@/components/auth/auth-provider'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { apiFetch, SessionExpiredError } from '@/lib/api-client'
 import { BACKEND_URL } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 
+const ADMIN_ONLY_NOTE = 'เฉพาะผู้ดูแลระบบที่เปลี่ยนหรือทดสอบการเชื่อมต่อ ComfyUI ได้'
+
+async function isAdminOnly(response: Response): Promise<boolean> {
+  if (response.status !== 403) return false
+  const data = (await response.clone().json().catch(() => null)) as { error?: unknown } | null
+  return data?.error === 'admin_only'
+}
+
 type Mode = 'local' | 'remote'
 
+/** Stored for the backend's ComfyUI client. The browser never requests this URL. */
 const LOCAL_URL = 'http://127.0.0.1:8188'
 
 interface ConnectionSnapshot {
@@ -43,6 +54,8 @@ interface TestResult {
 }
 
 export function ConnectionSettings() {
+  const { user, loading: authLoading } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
   const [mode, setMode] = React.useState<Mode>('local')
   const [baseUrl, setBaseUrl] = React.useState('')
   const [snapshot, setSnapshot] = React.useState<ConnectionSnapshot | null>(null)
@@ -51,27 +64,28 @@ export function ConnectionSettings() {
   const [saving, setSaving] = React.useState(false)
   const [testResult, setTestResult] = React.useState<TestResult | null>(null)
 
-  const load = React.useCallback(async () => {
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/system/connection`, { cache: 'no-store' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as ConnectionSnapshot
-
-      setSnapshot(data)
-      setMode(data.is_remote ? 'remote' : 'local')
-      // โหลดเข้าช่องเฉพาะตอนเป็น remote — ไม่เอา URL ของ local มาใส่
-      setBaseUrl(data.is_remote ? data.base_url ?? '' : '')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'โหลดค่าการเชื่อมต่อไม่สำเร็จ')
-    } finally {
-      setLoading(false)
+  React.useEffect(() => {
+    let active = true
+    apiFetch(`${BACKEND_URL}/api/system/connection`, { cache: 'no-store' })
+      .then(async (res) => {
+        if (!active) return
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const data = (await res.json()) as ConnectionSnapshot
+        setSnapshot(data)
+        setMode(data.is_remote ? 'remote' : 'local')
+        setBaseUrl(data.is_remote ? data.base_url ?? '' : '')
+      })
+      .catch((err: unknown) => {
+        if (!active || err instanceof SessionExpiredError) return
+        toast.error(err instanceof Error ? err.message : 'โหลดค่าการเชื่อมต่อไม่สำเร็จ')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
     }
   }, [])
-
-  React.useEffect(() => {
-    const kick = window.setTimeout(() => void load(), 0)
-    return () => window.clearTimeout(kick)
-  }, [load])
 
   const trimmedUrl = baseUrl.trim()
   const remoteMissing = mode === 'remote' && trimmedUrl === ''
@@ -96,11 +110,16 @@ export function ConnectionSettings() {
     setTesting(true)
     setTestResult(null)
     try {
-      const res = await fetch(`${BACKEND_URL}/api/system/connection/test`, {
+      const res = await apiFetch(`${BACKEND_URL}/api/system/connection/test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload()),
       })
+      if (await isAdminOnly(res)) {
+        toast.error(ADMIN_ONLY_NOTE)
+        setTestResult({ ok: false, error: ADMIN_ONLY_NOTE })
+        return
+      }
       const data = (await res.json()) as TestResult
       setTestResult(data)
       if (data.ok) toast.success('เชื่อมต่อ ComfyUI สำเร็จ')
@@ -115,11 +134,15 @@ export function ConnectionSettings() {
   const handleSave = async () => {
     setSaving(true)
     try {
-      const res = await fetch(`${BACKEND_URL}/api/system/connection`, {
+      const res = await apiFetch(`${BACKEND_URL}/api/system/connection`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload()),
       })
+      if (await isAdminOnly(res)) {
+        toast.error(ADMIN_ONLY_NOTE)
+        return
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
 
       const data = (await res.json()) as { connection: ConnectionSnapshot }
@@ -161,15 +184,24 @@ export function ConnectionSettings() {
         ) : (
           <>
             {/* Mode selector */}
+            {!authLoading && !isAdmin ? (
+              <p className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+                {ADMIN_ONLY_NOTE}
+                <span className="mt-0.5 block text-[11px] tracking-wide">Admins only</span>
+              </p>
+            ) : null}
+
             <div className="grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
+                disabled={!isAdmin}
                 onClick={() => setMode('local')}
                 className={cn(
                   'flex items-start gap-3 rounded-xl border p-4 text-left transition-colors',
                   mode === 'local'
                     ? 'border-primary bg-primary/10'
-                    : 'border-border bg-muted/20 hover:bg-muted/40'
+                    : 'border-border bg-muted/20 hover:bg-muted/40',
+                  !isAdmin && 'cursor-not-allowed opacity-60'
                 )}
               >
                 <Monitor className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
@@ -183,12 +215,14 @@ export function ConnectionSettings() {
 
               <button
                 type="button"
+                disabled={!isAdmin}
                 onClick={() => setMode('remote')}
                 className={cn(
                   'flex items-start gap-3 rounded-xl border p-4 text-left transition-colors',
                   mode === 'remote'
                     ? 'border-primary bg-primary/10'
-                    : 'border-border bg-muted/20 hover:bg-muted/40'
+                    : 'border-border bg-muted/20 hover:bg-muted/40',
+                  !isAdmin && 'cursor-not-allowed opacity-60'
                 )}
               >
                 <Cloud className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
@@ -209,7 +243,7 @@ export function ConnectionSettings() {
                     <label htmlFor="base-url" className="text-sm font-medium">
                       Base URL
                     </label>
-                    {baseUrl !== '' && (
+                    {isAdmin && baseUrl !== '' && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -226,6 +260,8 @@ export function ConnectionSettings() {
                   <Input
                     id="base-url"
                     value={baseUrl}
+                    readOnly={!isAdmin}
+                    disabled={!isAdmin}
                     onChange={(e) => setBaseUrl(e.target.value)}
                     placeholder="https://xxxx-8188.proxy.runpod.net"
                     className="font-mono text-sm"
@@ -287,19 +323,23 @@ export function ConnectionSettings() {
 
             {/* Actions */}
             <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleTest()}
-                disabled={testing || remoteMissing}
-              >
-                {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlugZap className="mr-2 h-4 w-4" />}
-                Test connection
-              </Button>
-              <Button type="button" onClick={() => void handleSave()} disabled={saving}>
-                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                Save
-              </Button>
+              {isAdmin ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void handleTest()}
+                    disabled={testing || remoteMissing || authLoading}
+                  >
+                    {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlugZap className="mr-2 h-4 w-4" />}
+                    Test connection
+                  </Button>
+                  <Button type="button" onClick={() => void handleSave()} disabled={saving || authLoading}>
+                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Save
+                  </Button>
+                </>
+              ) : null}
               {snapshot && (
                 <span className="text-xs text-muted-foreground">
                   ปัจจุบัน: {snapshot.is_remote ? 'RunPod (remote)' : 'Local'}
