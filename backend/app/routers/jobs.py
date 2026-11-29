@@ -12,16 +12,19 @@ are a stateless compute surface on the same machine: they never open SQLite.
 """
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.core import config
+from app.services.actors import actor_from_request, can_access_job, job_limit_response
 from app.services.export_service import ExportRequestError, export_service
 from app.services.generation_jobs import GenerationRequestError, enqueue_scene, generation_public_view
+from app.services.job_store import job_store
 from app.services.queue_service import queue_service
 from app.services.script_scene_service import ScriptModelUnavailable, split_script
 
@@ -103,6 +106,56 @@ def _error(status_code: int, message: str) -> JSONResponse:
     return JSONResponse(status_code=status_code, content={"error": message})
 
 
+def _public_status(status: str) -> str:
+    return {
+        "PENDING": "queued",
+        "RUNNING": "running",
+        "DONE": "done",
+        "FAILED": "failed",
+        "CANCELLED": "failed",
+        "queued": "queued",
+        "running": "running",
+        "done": "done",
+        "failed": "failed",
+    }.get(status, "failed")
+
+
+def _row_view(row: dict) -> dict:
+    status = _public_status(str(row.get("status") or ""))
+    result = row.get("result")
+    if isinstance(result, str) and result.strip():
+        try:
+            parsed = json.loads(result)
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, dict) and parsed.get("status"):
+            parsed["status"] = status
+            parsed["error"] = row.get("error") if status == "failed" else None
+            parsed["progress"] = int(row.get("progress") or parsed.get("progress") or 0)
+            return parsed
+    if row.get("kind") == "generation":
+        try:
+            payload = json.loads(row.get("payload") or "{}")
+        except json.JSONDecodeError:
+            payload = {}
+        if isinstance(payload, dict):
+            payload["status"] = row.get("status")
+            payload["progress"] = row.get("progress")
+            payload["error"] = row.get("error")
+            return generation_public_view(payload)
+    return {
+        "status": status,
+        "progress": int(row.get("progress") or 0),
+        "error": row.get("error") if status == "failed" else None,
+        "video_path": None,
+        "video_url": None,
+        "last_frame_path": None,
+        "last_frame_url": None,
+        "output_path": None,
+        "output_url": None,
+    }
+
+
 @router.post("/script-to-scenes", response_model=ScriptToScenesResponse)
 def script_to_scenes(payload: ScriptToScenesRequest) -> ScriptToScenesResponse | JSONResponse:
     """
@@ -123,11 +176,30 @@ def script_to_scenes(payload: ScriptToScenesRequest) -> ScriptToScenesResponse |
     return ScriptToScenesResponse(scenes=[SceneOut(**scene) for scene in scenes])
 
 
-@router.post("/generate-scene", response_model=JobCreated)
-def generate_scene(payload: GenerateSceneRequest) -> JobCreated | JSONResponse:
+@router.get("", summary="List the caller's compute jobs")
+def list_my_jobs(request: Request, mine: int = Query(0)) -> JSONResponse:
+    """GET /jobs?mine=1. Admins receive every stored job."""
+    if mine != 1:
+        return _error(400, "mine=1 is required")
+    user_id, role = actor_from_request(request)
+    jobs = []
+    for row in job_store.list_for_user(user_id, role=role):
+        view = _row_view(row)
+        view["id"] = row["id"]
+        view["kind"] = row["kind"]
+        jobs.append(view)
+    return JSONResponse(content={"jobs": jobs})
+
+
+@router.post("/generate-scene", response_model=None)
+def generate_scene(payload: GenerateSceneRequest, request: Request) -> JobCreated | JSONResponse:
     """
     Enqueue one H3 scene. The existing generation queue runs jobs one at a time.
     """
+    user_id, _role = actor_from_request(request)
+    limited = job_limit_response(user_id)
+    if limited is not None:
+        return limited
     try:
         job_id = enqueue_scene(
             prompt=payload.prompt,
@@ -140,6 +212,7 @@ def generate_scene(payload: GenerateSceneRequest) -> JobCreated | JSONResponse:
             ref_images=payload.ref_images,
             first_frame=payload.first_frame,
             last_frame=payload.last_frame,
+            user_id=user_id,
         )
     except GenerationRequestError as exc:
         return _error(400, str(exc))
@@ -147,9 +220,13 @@ def generate_scene(payload: GenerateSceneRequest) -> JobCreated | JSONResponse:
     return JobCreated(job_id=job_id)
 
 
-@router.post("/export", response_model=JobCreated)
-def export_film(payload: ExportRequest) -> JobCreated | JSONResponse:
+@router.post("/export", response_model=None)
+def export_film(payload: ExportRequest, request: Request) -> JobCreated | JSONResponse:
     """Queue an ffmpeg assembly. Returns immediately with ``job_id``."""
+    user_id, _role = actor_from_request(request)
+    limited = job_limit_response(user_id)
+    if limited is not None:
+        return limited
     try:
         job_id = export_service.submit(
             clips=[clip.model_dump() for clip in payload.clips],
@@ -158,6 +235,7 @@ def export_film(payload: ExportRequest) -> JobCreated | JSONResponse:
             width=payload.width,
             height=payload.height,
             fps=payload.fps,
+            user_id=user_id,
         )
     except ExportRequestError as exc:
         return _error(400, str(exc))
@@ -165,16 +243,28 @@ def export_film(payload: ExportRequest) -> JobCreated | JSONResponse:
     return JobCreated(job_id=job_id)
 
 
-@router.get("/{job_id}", response_model=JobStatus)
-def get_job(job_id: str) -> JobStatus | JSONResponse:
-    """Status for a generation job or an export job."""
+@router.get("/{job_id}", response_model=None)
+def get_job(job_id: str, request: Request) -> JobStatus | JSONResponse:
+    """Status for a generation job or an export job. Another user's job is 404."""
+    user_id, role = actor_from_request(request)
+    row = job_store.get(job_id)
+    owner = row.get("user_id") if row else None
+    if row is None:
+        if queue_service.get_job(job_id) is None and export_service.get(job_id) is None:
+            return _error(404, "job not found")
+    elif not can_access_job(owner, user_id, role):
+        return _error(404, "job not found")
+
     export_view = export_service.get(job_id)
-    if export_view is not None:
+    if export_view is not None and can_access_job(owner, user_id, role):
         return JobStatus(**export_view)
 
-    queued = queue_service.get_job(job_id)
+    queued = queue_service.get_visible_job(job_id, user_id, role)
     if queued is not None:
         return JobStatus(**generation_public_view(queued))
+
+    if row is not None and can_access_job(owner, user_id, role):
+        return JobStatus(**_row_view(row))
 
     return _error(404, "job not found")
 

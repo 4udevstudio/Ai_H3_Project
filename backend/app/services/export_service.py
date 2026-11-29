@@ -12,6 +12,7 @@ mixed at ``audio_volume``. Output is MP4 (H.264 + AAC) under ``outputs/films/``.
 """
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import threading
@@ -23,6 +24,7 @@ from typing import Any
 
 from app.core import config
 from app.services.film_paths import FilmPathError, media_url, relative_output, resolve_shared_file
+from app.services.job_store import job_store
 
 DEFAULT_WIDTH = 960
 DEFAULT_HEIGHT = 544
@@ -51,6 +53,7 @@ class ExportJob:
     width: int
     height: int
     fps: int
+    user_id: str | None = None
     status: str = "queued"
     progress: int = 0
     error: str | None = None
@@ -93,6 +96,7 @@ class ExportService:
     def start(self) -> None:
         with self._lock:
             self._stop.clear()
+            self.recover()
             if self._worker is not None and self._worker.is_alive():
                 return
             self._worker = threading.Thread(
@@ -115,11 +119,13 @@ class ExportService:
         width: int | None = None,
         height: int | None = None,
         fps: int | None = None,
+        user_id: str | None = None,
     ) -> str:
         prepared = _prepare_request(clips, audio_path, audio_volume, width, height, fps)
-        job = ExportJob(id=str(uuid.uuid4()), **prepared)
+        job = ExportJob(id=str(uuid.uuid4()), user_id=user_id, **prepared)
         with self._lock:
             self._jobs[job.id] = job
+            self._persist(job, clips, audio_path, audio_volume, width, height, fps)
         self.start()
         return job.id
 
@@ -135,6 +141,76 @@ class ExportService:
         with self._lock:
             self._jobs.clear()
 
+    def recover(self) -> None:
+        with self._lock:
+            for row in job_store.list_kind("export"):
+                status = str(row.get("status") or "")
+                job_id = str(row["id"])
+                if status == "running":
+                    live = self._jobs.get(job_id)
+                    if live is not None and live.status == "running":
+                        continue
+                    job_store.mark_interrupted(job_id)
+                    continue
+                if status != "queued" or job_id in self._jobs:
+                    continue
+                try:
+                    payload = json.loads(row.get("payload") or "{}")
+                    prepared = _prepare_request(
+                        payload.get("clips") or [],
+                        payload.get("audio_path"),
+                        payload.get("audio_volume"),
+                        payload.get("width"),
+                        payload.get("height"),
+                        payload.get("fps"),
+                    )
+                    job = ExportJob(id=job_id, user_id=row.get("user_id"), **prepared)
+                    self._jobs[job.id] = job
+                except Exception as exc:
+                    job_store.upsert(
+                        job_id=job_id,
+                        user_id=row.get("user_id"),
+                        kind="export",
+                        status="failed",
+                        progress=100,
+                        payload=str(row.get("payload") or "{}"),
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
+
+    def _persist(
+        self,
+        job: ExportJob,
+        clips: list[dict[str, Any]] | None = None,
+        audio_path: str | None = None,
+        audio_volume: float | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        fps: int | None = None,
+    ) -> None:
+        if clips is None:
+            existing = job_store.get(job.id)
+            payload: dict[str, Any] | str = existing["payload"] if existing else {}
+        else:
+            payload = {
+                "clips": clips,
+                "audio_path": audio_path,
+                "audio_volume": audio_volume,
+                "width": width,
+                "height": height,
+                "fps": fps,
+            }
+        view = job.view()
+        job_store.upsert(
+            job_id=job.id,
+            user_id=job.user_id,
+            kind="export",
+            status=job.status,
+            progress=int(view["progress"]),
+            payload=payload,
+            result=view,
+            error=job.error,
+        )
+
     def _loop(self) -> None:
         while not self._stop.is_set():
             job_id: str | None = None
@@ -142,6 +218,7 @@ class ExportService:
                 for candidate_id, job in self._jobs.items():
                     if job.status == "queued":
                         job.update(status="running", progress=1)
+                        self._persist(job)
                         job_id = candidate_id
                         break
 
@@ -158,6 +235,10 @@ class ExportService:
                 _render(job)
             except Exception as exc:
                 job.update(status="failed", error=f"{type(exc).__name__}: {exc}", progress=100)
+            finally:
+                fresh = self._jobs.get(job_id)
+                if fresh is not None:
+                    self._persist(fresh)
 
 
 def _prepare_request(

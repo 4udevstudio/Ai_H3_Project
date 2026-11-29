@@ -20,6 +20,7 @@ Future behavior:
 """
 from __future__ import annotations
 
+import json
 import threading
 import traceback
 import uuid
@@ -29,6 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from app.services.h3_service import GenerationCancelled, process_job
+from app.services.job_store import INTERRUPTED, job_store
 
 
 def utc_now() -> datetime:
@@ -75,6 +77,7 @@ class QueueJob:
     output_filename: Optional[str] = None
     duration: Optional[float] = None
     stage: Optional[str] = None
+    user_id: Optional[str] = None
 
 
 class QueueService:
@@ -96,6 +99,7 @@ class QueueService:
             if self._worker is not None and self._worker.is_alive():
                 return
 
+            self.recover()
             self._stop_event.clear()
             self._worker = threading.Thread(
                 target=self._worker_loop,
@@ -137,6 +141,7 @@ class QueueService:
         aspect_ratio: Optional[str] = None,
         first_frame_name: Optional[str] = None,
         last_frame_name: Optional[str] = None,
+        user_id: Optional[str] = None,
     ) -> dict[str, Any]:
         """
         สร้างงานใหม่เข้า queue
@@ -164,16 +169,26 @@ class QueueService:
             last_frame_name=last_frame_name,
             message="รอในคิว",
             stage="pending",
+            user_id=user_id,
         )
 
         with self._lock:
             self._jobs[job.id] = job
+            self._persist(job)
 
         return self._snapshot(job)
 
-    def list_jobs(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_jobs(
+        self,
+        limit: int = 100,
+        *,
+        user_id: Optional[str] = None,
+        role: str = "USER",
+    ) -> list[dict[str, Any]]:
         """
-        คืนรายการงานทั้งหมด เรียงจากใหม่ไปเก่า
+        คืนรายการงาน เรียงจากใหม่ไปเก่า
+        ADMIN sees every job. A user sees only their own.
+        A request with no user id sees only jobs that have no owner (tests and local tools).
         """
         with self._lock:
             jobs = sorted(
@@ -181,7 +196,8 @@ class QueueService:
                 key=lambda job: job.created_at,
                 reverse=True,
             )
-            return [self._snapshot(job) for job in jobs[:limit]]
+            visible = [job for job in jobs if self._visible(job, user_id, role)]
+            return [self._snapshot(job) for job in visible[:limit]]
 
     def get_job(self, job_id: str) -> Optional[dict[str, Any]]:
         """
@@ -194,6 +210,20 @@ class QueueService:
                 return None
 
             return self._snapshot(job)
+
+    def get_visible_job(self, job_id: str, user_id: Optional[str], role: str) -> Optional[dict[str, Any]]:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or not self._visible(job, user_id, role):
+                return None
+            return self._snapshot(job)
+
+    def owns(self, job_id: str, user_id: Optional[str], role: str) -> bool:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return False
+            return self._visible(job, user_id, role)
 
     def cancel_job(self, job_id: str) -> Optional[dict[str, Any]]:
         """
@@ -212,6 +242,7 @@ class QueueService:
             job.message = "ยกเลิกแล้ว"
             job.stage = "cancelled"
             job.updated_at = utc_now()
+            self._persist(job)
 
             return self._snapshot(job)
 
@@ -236,11 +267,13 @@ class QueueService:
                 job.updated_at = utc_now()
 
             self._jobs.pop(job_id, None)
+            job_store.delete(job_id)
             return True
 
-    def clear_finished_jobs(self) -> int:
+    def clear_finished_jobs(self, *, user_id: Optional[str] = None, role: str = "ADMIN") -> int:
         """
         ลบงานที่เสร็จ/ยกเลิก/ล้มเหลวออกจาก queue
+        Non-admins only clear their own jobs.
         """
         finished_statuses = {"DONE", "CANCELLED", "FAILED"}
 
@@ -248,11 +281,12 @@ class QueueService:
             ids_to_remove = [
                 job_id
                 for job_id, job in self._jobs.items()
-                if job.status in finished_statuses
+                if job.status in finished_statuses and self._visible(job, user_id, role)
             ]
 
             for job_id in ids_to_remove:
                 self._jobs.pop(job_id, None)
+                job_store.delete(job_id)
 
             return len(ids_to_remove)
 
@@ -270,6 +304,7 @@ class QueueService:
                         job.message = "กำลังส่งงานเข้า ComfyUI"
                         job.stage = "starting"
                         job.updated_at = utc_now()
+                        self._persist(job)
                         job_id = candidate_id
                         break
 
@@ -285,6 +320,10 @@ class QueueService:
                     continue
 
                 process_job(job)
+                with self._lock:
+                    finished = self._jobs.get(job_id)
+                    if finished is not None:
+                        self._persist(finished)
 
             except GenerationCancelled:
                 with self._lock:
@@ -295,6 +334,7 @@ class QueueService:
                         job.message = "ถูกยกเลิก"
                         job.stage = "cancelled"
                         job.updated_at = utc_now()
+                        self._persist(job)
 
             except Exception as exc:
                 traceback.print_exc()
@@ -308,6 +348,7 @@ class QueueService:
                         job.message = "ประมวลผลล้มเหลว ดู error ใน API /api/generations"
                         job.stage = "failed"
                         job.updated_at = utc_now()
+                        self._persist(job)
 
             finally:
                 with self._lock:
@@ -325,6 +366,78 @@ class QueueService:
                             job.stage = "failed"
 
                         job.updated_at = utc_now()
+                        self._persist(job)
+
+    def recover(self) -> None:
+        """
+        Re-queue jobs that were still queued. A job left RUNNING did not finish;
+        mark it failed so a restart cannot resume a half-sent ComfyUI prompt.
+        A live RUNNING job in this process is left alone.
+        """
+        with self._lock:
+            for row in job_store.list_kind("generation"):
+                status = str(row.get("status") or "")
+                job_id = str(row["id"])
+                if status == "RUNNING":
+                    live = self._jobs.get(job_id)
+                    if live is not None and live.status == "RUNNING":
+                        continue
+                    job_store.mark_interrupted(job_id)
+                    self._jobs.pop(job_id, None)
+                    continue
+                if status == "PENDING" and job_id not in self._jobs:
+                    restored = self._from_payload(str(row.get("payload") or "{}"))
+                    if restored is not None:
+                        restored.status = "PENDING"
+                        self._jobs[restored.id] = restored
+
+    def _persist(self, job: QueueJob) -> None:
+        payload = self._payload(job)
+        job_store.upsert(
+            job_id=job.id,
+            user_id=job.user_id,
+            kind="generation",
+            status=job.status,
+            progress=int(job.progress or 0),
+            payload=payload,
+            error=job.error,
+            created_at=job.created_at.isoformat(),
+        )
+
+    @staticmethod
+    def _payload(job: QueueJob) -> dict[str, Any]:
+        data = asdict(job)
+        data["created_at"] = job.created_at.isoformat()
+        data["updated_at"] = job.updated_at.isoformat()
+        return data
+
+    @staticmethod
+    def _from_payload(payload: str) -> Optional[QueueJob]:
+        try:
+            data = json.loads(payload)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(data, dict) or not data.get("id"):
+            return None
+        try:
+            data["created_at"] = datetime.fromisoformat(str(data["created_at"]))
+            data["updated_at"] = datetime.fromisoformat(str(data["updated_at"]))
+        except (TypeError, ValueError):
+            data["created_at"] = utc_now()
+            data["updated_at"] = utc_now()
+        data["error"] = data.get("error") or None
+        if data.get("status") == "FAILED" and data.get("error") == INTERRUPTED:
+            return None
+        known = {item.name for item in QueueJob.__dataclass_fields__.values()}
+        return QueueJob(**{key: value for key, value in data.items() if key in known})
+
+    @staticmethod
+    def _visible(job: QueueJob, user_id: Optional[str], role: str) -> bool:
+        if role == "ADMIN":
+            return True
+        if user_id:
+            return job.user_id == user_id
+        return job.user_id is None
 
     @staticmethod
     def _generate_id() -> str:
@@ -338,7 +451,9 @@ class QueueService:
         """
         แปลง QueueJob เป็น dict สำหรับส่งกลับ API
         """
-        return asdict(job)
+        data = asdict(job)
+        data.pop("user_id", None)
+        return data
 
 
 # singleton instance สำหรับใช้ร่วมกันทั้ง backend

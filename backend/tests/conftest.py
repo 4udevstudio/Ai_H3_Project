@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 import tests.paths  # noqa: F401  (sets OUTPUTS_DIR before app import)
 from app.main import app
 from app.services.export_service import export_service
+from app.services.job_store import job_store
 from app.services.queue_service import queue_service
 
 TEST_SECRET = "test-internal-secret"
@@ -26,6 +27,7 @@ def _reset_jobs() -> None:
     with queue_service._lock:
         queue_service._jobs.clear()
     export_service.reset()
+    job_store.clear()
 
 
 @pytest.fixture
