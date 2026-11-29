@@ -28,6 +28,7 @@ import {
   generateScene,
   getFilm,
   getJob,
+  listFilmJobs,
   reorderScenes,
   updateFilm,
   updateScene,
@@ -105,28 +106,47 @@ export function FilmEditor({ filmId }: { filmId: string }) {
         ([, job]) => job.status === 'queued' || job.status === 'running'
       )
 
-      if (active.length > 0) {
-        const updates = await Promise.all(
-          active.map(async ([sceneId, job]) => {
-            try {
-              const next = await getJob(job.jobId)
-              return [sceneId, { ...job, progress: next.progress, status: next.status, error: next.error }] as const
-            } catch {
-              return null
-            }
-          })
-        )
-
-        if (!cancelled) {
+      try {
+        const listed = await listFilmJobs(filmId)
+        if (!cancelled && listed.length > 0) {
           const next = { ...trackedRef.current }
-          for (const row of updates) {
-            if (!row) continue
-            const [sceneId, job] = row
-            if (!next[sceneId] || next[sceneId].jobId !== job.jobId) continue
-            next[sceneId] = job
+          const seen = new Set<string>()
+          for (const job of listed) {
+            if (job.kind !== 'scene' || !job.target_id || !job.id || seen.has(job.target_id)) continue
+            seen.add(job.target_id)
+            next[job.target_id] = {
+              jobId: job.id,
+              progress: job.progress,
+              status: job.status,
+              error: job.error,
+            }
           }
           trackedRef.current = next
           setTracked(next)
+        }
+      } catch {
+        if (active.length > 0) {
+          const updates = await Promise.all(
+            active.map(async ([sceneId, job]) => {
+              try {
+                const next = await getJob(job.jobId)
+                return [sceneId, { ...job, progress: next.progress, status: next.status, error: next.error }] as const
+              } catch {
+                return null
+              }
+            })
+          )
+          if (!cancelled) {
+            const next = { ...trackedRef.current }
+            for (const row of updates) {
+              if (!row) continue
+              const [sceneId, job] = row
+              if (!next[sceneId] || next[sceneId].jobId !== job.jobId) continue
+              next[sceneId] = job
+            }
+            trackedRef.current = next
+            setTracked(next)
+          }
         }
       }
 

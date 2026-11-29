@@ -371,20 +371,41 @@ export async function generateAll(
     }
   }
 
-  try {
-    const data = await requestJson<{ job_ids?: unknown }>(filmPath(filmId, '/generate-all'), {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(payload),
-    })
-    const ids = Array.isArray(data.job_ids) ? data.job_ids.map(String) : []
-    return jobsFromIds(sceneIds, ids)
-  } catch (error) {
-    if (error instanceof FilmsApiError && error.status === 409) {
-      throw new FilmsApiError(409, BATCH_RUNNING_MESSAGE)
-    }
-    throw error
+  const response = await fetch(filmPath(filmId, '/generate-all'), {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+  })
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: unknown
+    job_ids?: unknown
+    active?: unknown
+    limit?: unknown
   }
+
+  if (response.status === 401) {
+    redirectToLogin()
+    throw new FilmsApiError(401, 'กรุณาเข้าสู่ระบบ')
+  }
+  if (response.status === 409) {
+    throw new FilmsApiError(409, BATCH_RUNNING_MESSAGE)
+  }
+  if (response.status === 429 && data.error === 'job_limit') {
+    throw new FilmsApiError(429, jobLimitMessage(Number(data.active), Number(data.limit)))
+  }
+
+  const ids = Array.isArray(data.job_ids) ? data.job_ids.map(String) : null
+  // The route still returns job_ids when the first scene fails to start (502/503),
+  // so the UI can poll and show "previous scene failed" on the rest.
+  if (!response.ok && !ids?.length) {
+    const message = typeof data.error === 'string' && data.error.trim()
+      ? data.error
+      : `คำขอไม่สำเร็จ (HTTP ${response.status})`
+    throw new FilmsApiError(response.status, message)
+  }
+
+  return jobsFromIds(sceneIds, ids ?? [])
 }
 
 export async function duplicateScene(filmId: string, sceneId: string): Promise<Scene> {
@@ -396,6 +417,17 @@ export async function duplicateScene(filmId: string, sceneId: string): Promise<S
     method: 'POST',
   })
   return normalizeScene(data)
+}
+
+/** GET /api/films/{id}/jobs also advances the active generate-all batch. */
+export async function listFilmJobs(filmId: string): Promise<Job[]> {
+  if (FILMS_API_MOCK_ENABLED) {
+    const jobs = await mockCall((mod) => mod.mockListFilmJobs(filmId))
+    return jobs.map((job) => normalizeJob(job))
+  }
+
+  const data = await requestJson<{ jobs?: unknown }>(filmPath(filmId, '/jobs'))
+  return (Array.isArray(data.jobs) ? data.jobs : []).map((job) => normalizeJob(job))
 }
 
 export async function getJob(jobId: string): Promise<Job> {

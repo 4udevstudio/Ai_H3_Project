@@ -744,6 +744,13 @@ export function mockGenerateAll(
   })
 }
 
+export function mockListFilmJobs(filmId: string): Job[] {
+  return withStore((store) => {
+    requireFilm(store, filmId)
+    return store.jobs.filter((job) => job.film_id === filmId).map(jobView)
+  })
+}
+
 export function mockGetJob(jobId: string): Job {
   return withStore((store) => {
     const job = store.jobs.find((item) => item.id === jobId)
