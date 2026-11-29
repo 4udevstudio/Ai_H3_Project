@@ -50,6 +50,15 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+if not "%ADMIN_EMAIL%"=="" if not "%ADMIN_PASSWORD%"=="" (
+  echo [DB] create-admin from ADMIN_EMAIL
+  call npx tsx scripts/create-admin.ts --from-env
+  if errorlevel 1 (
+    echo [ERROR] create-admin failed
+    pause
+    exit /b 1
+  )
+)
 
 REM ---- Start Backend ----
 start "H3 Backend" cmd /k "title H3 Backend && cd /d "%~dp0backend" && set PYTHONUNBUFFERED=1 && call venv\Scripts\activate.bat && uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-level info"

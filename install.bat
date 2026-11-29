@@ -112,6 +112,15 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+if not "%ADMIN_EMAIL%"=="" if not "%ADMIN_PASSWORD%"=="" (
+  echo [DB] create-admin from ADMIN_EMAIL
+  call npx tsx scripts/create-admin.ts --from-env
+  if errorlevel 1 (
+    echo [ERROR] create-admin failed
+    pause
+    exit /b 1
+  )
+)
 
 echo [3/5] npm run build...
 call npm run build

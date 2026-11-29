@@ -71,6 +71,10 @@ echo "[2/4] prisma generate + migrate deploy + seed..."
 npx prisma generate
 npx prisma migrate deploy
 npx prisma db seed
+if [[ -n "${ADMIN_EMAIL:-}" && -n "${ADMIN_PASSWORD:-}" ]]; then
+  echo "[DB] create-admin from ADMIN_EMAIL (password is not printed)"
+  npx tsx scripts/create-admin.ts --from-env
+fi
 
 echo "[3/4] npm run build..."
 npm run build

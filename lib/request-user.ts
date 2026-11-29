@@ -1,30 +1,40 @@
 /**
  * Auth integration point.
  *
- * The auth branch owns `lib/auth.ts` and should replace the body of
- * `getRequestUser` with `getCurrentUser(req)`. Do not add `lib/auth.ts` here.
- *
- * A null user means auth is off: every row is visible, and new films, jobs,
- * and renders are stored with `userId = null`.
+ * `getRequestUser` is `getCurrentUser` narrowed to the id and role that
+ * film queries already accept. Routes that mutate or list data should call
+ * `requireRequestUser`, which rejects a missing or expired session.
  */
+
+import { getCurrentUser } from '@/lib/auth'
+import { DbError } from '@/lib/db/errors'
+
 export type RequestUser = {
   id: string
   role: 'ADMIN' | 'USER'
 }
 
 export async function getRequestUser(req?: Request): Promise<RequestUser | null> {
-  void req
-  return null
+  const user = await getCurrentUser(req)
+  if (!user) return null
+  return { id: user.id, role: user.role }
+}
+
+export async function requireRequestUser(req?: Request): Promise<RequestUser> {
+  const user = await getRequestUser(req)
+  if (!user) throw new DbError('unauthorized', 401)
+  return user
 }
 
 /**
- * null or ADMIN: no extra filter. USER: only rows they own.
- * Apply this to Project, Job, and FinalRender. Scenes and scripts are
- * reached through a film that already passed this check.
+ * ADMIN: no extra filter. USER: only rows they own.
+ * A missing user matches nothing. Apply this to Project, Job, and FinalRender.
+ * Scenes and scripts are reached through a film that already passed this check.
  */
 export function ownerWhere(
   user: RequestUser | null
 ): { userId: string } | Record<string, never> {
-  if (user === null || user.role === 'ADMIN') return {}
-  return { userId: user.id }
+  if (user?.role === 'ADMIN') return {}
+  if (user) return { userId: user.id }
+  return { userId: '__anonymous__' }
 }
