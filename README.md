@@ -56,6 +56,7 @@ Based on [Ai-H3-Studio-Generator](https://github.com/tontheonelove/Ai-H3-Studio-
 | ซอฟต์แวร์ | เวอร์ชัน | ใช้ทำอะไร | ดาวน์โหลด |
 |---|---|---|---|
 | **Node.js** | 20 LTS ขึ้นไป (แนะนำ 22 LTS) | รันหน้าเว็บ Next.js | https://nodejs.org |
+| **Docker Desktop** | ล่าสุด | รัน PostgreSQL ให้หน้าเว็บ | https://www.docker.com/products/docker-desktop/ |
 | **Python** | **3.11** | รัน FastAPI backend | https://www.python.org/downloads/release/python-3119/ |
 | **Git** | ล่าสุด | clone / อัปเดตโค้ด | https://git-scm.com |
 | **FFmpeg + FFprobe** | 6.x ขึ้นไป | สร้าง thumbnail, อ่านความยาว, ดึงเฟรม, รวมคลิป | https://www.gyan.dev/ffmpeg/builds/ |
@@ -89,6 +90,7 @@ Based on [Ai-H3-Studio-Generator](https://github.com/tontheonelove/Ai-H3-Studio-
 |---|---|---|
 | `3000` | หน้าเว็บ (Next.js) | ✅ |
 | `8000` | API (FastAPI) | ✅ |
+| `5432` | PostgreSQL (`127.0.0.1` only) | ❌ |
 | `8188` | ComfyUI | เฉพาะเครื่องที่รัน (หรือ RunPod) |
 
 ---
@@ -151,11 +153,35 @@ install.bat
 สคริปต์จะทำตามลำดับ:
 
 ```
-[1/4] npm install                 ติดตั้ง dependencies หน้าเว็บ
-[2/4] prisma generate + db push   สร้างฐานข้อมูล SQLite
-[3/4] npm run build               build หน้าเว็บโหมด production
-[4/4] python venv + pip install   สร้าง venv + ติดตั้ง dependencies backend
+[DB]  docker compose up -d postgres   เปิด PostgreSQL แล้วรอจน healthy
+[1/5] npm install                      ติดตั้ง dependencies หน้าเว็บ
+[2/5] prisma migrate deploy + seed     สร้างตาราง Postgres และข้อมูลตัวอย่าง
+[3/5] npm run build                    build หน้าเว็บโหมด production
+[4/5] python venv + pip install        สร้าง venv + ติดตั้ง dependencies backend
 ```
+
+`install.bat`, `start.bat`, `start-fast.bat`, `update.bat` และสคริปต์ `.sh` บน Linux/macOS จะถือว่า `DATABASE_URL` ที่โฮสต์เป็น `127.0.0.1` หรือ `localhost` คือ Postgres ที่มากับโปรเจค (`docker compose up -d postgres` แล้วรอจน healthy) ถ้า `DATABASE_URL` ชี้ไปที่ Postgres เครื่องอื่น จะข้าม Docker รวมถึงกรณีที่ไม่ได้ติดตั้ง Docker ถ้าไม่พบ Docker และยังใช้ค่าตัวอย่าง จะขึ้นข้อความให้ติดตั้ง Docker หรือชี้ `DATABASE_URL` ไปที่ Postgres ที่มีอยู่แล้ว ถ้าตั้ง `DATABASE_URL` เป็นค่าอื่นที่ไม่ใช่ค่าตัวอย่าง สคริปต์จะใช้ค่านั้นต่อแม้ไม่มี Docker
+
+ค่าใน `.env.example` สำหรับเครื่องตัวเองเท่านั้น:
+
+```
+DATABASE_URL="postgresql://reelfire:reelfirepassword@127.0.0.1:5432/reelfire?schema=public"
+SEED_ADMIN_PASSWORD=
+INTERNAL_API_SECRET=
+```
+
+Postgres จาก `docker-compose.yml` ฟังเฉพาะ `127.0.0.1:5432` รหัส `reelfirepassword` เป็นค่าเริ่มต้นเมื่อไม่ได้ตั้ง `POSTGRES_PASSWORD` ผู้ใช้ตัวอย่างหลัง seed คือ `admin@reelfire.local` แฮชด้วย bcryptjs 10 rounds ถ้าไม่ตั้ง `SEED_ADMIN_PASSWORD` สคริปต์ seed จะสุ่มรหัสอย่างน้อย 20 ตัว (URL-safe) แล้วพิมพ์ครั้งเดียวให้เก็บไว้ การ seed ซ้ำจะไม่เปลี่ยนรหัสที่มีอยู่แล้ว รายละเอียดตารางอยู่ใน `docs/DATABASE.md`
+
+### ความปลอดภัยก่อนเปิดออกอินเทอร์เน็ต
+
+อย่าใช้รหัสฐานข้อมูลตัวอย่างหรือปล่อย `INTERNAL_API_SECRET` ว่างเมื่อเปิดผ่าน Cloudflare Tunnel หรือเครื่องอื่น
+
+1. สุ่มรหัสยาว เช่น `node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"` สองค่า คนละค่า
+2. ตั้ง `POSTGRES_PASSWORD` เป็นค่าแรกใน environment หรือใน `.env` (Docker Compose อ่านไฟล์นี้ตอน `docker compose up`)
+3. ใส่รหัสเดียวกันใน `DATABASE_URL` แทน `reelfirepassword` โฮสต์ยังเป็น `127.0.0.1`
+4. ตั้ง `INTERNAL_API_SECRET` เป็นค่าที่สอง
+5. ถ้า volume ของ Postgres ถูกสร้างด้วยรหัสเก่าไปแล้ว ให้เข้า container แล้วรัน `ALTER USER reelfire WITH PASSWORD '...'` หรือลบ volume แล้วเริ่มใหม่ (`docker compose down -v` จะลบข้อมูล)
+6. ปล่อย `SEED_ADMIN_PASSWORD` ว่างเพื่อรับรหัสแอดมินแบบสุ่มตอน seed ครั้งแรก หรือตั้งเองให้ยาวอย่างน้อย 12 ตัวก่อน seed ครั้งแรกเท่านั้น
 
 ระหว่างทางจะสร้าง `backend\config.json` จาก `config.example.json` ให้อัตโนมัติ
 
@@ -194,7 +220,7 @@ netsh advfirewall firewall add rule name="H3 Studio API" dir=in action=allow pro
 The `.sh` scripts follow the same steps as the Windows `.bat` files. They use `bash`, `set -euo pipefail`, `python3.11` when it exists (otherwise `python3`), a virtualenv at `backend/venv`, and `ffmpeg`/`ffprobe` from `PATH`.
 
 ```bash
-chmod +x install.sh start.sh start-fast.sh update.sh backend/run.sh
+chmod +x install.sh start.sh start-fast.sh update.sh backend/run.sh scripts/ensure-postgres.sh
 ./install.sh
 ```
 
@@ -213,7 +239,9 @@ Edit `backend/config.json` so `comfyui_root` and `comfyui_input_dir` point at th
 ./backend/run.sh  # API only, 127.0.0.1:8000, with --reload
 ```
 
-`ffmpeg` install examples: `sudo apt install ffmpeg` or `brew install ffmpeg`.
+`install.sh` then starts Postgres the same way as `install.bat` (`scripts/ensure-postgres.sh`), runs `npx prisma migrate deploy` and `npx prisma db seed`. `start.sh`, `start-fast.sh`, and `update.sh` wait for that database and run `npx prisma migrate deploy` before FastAPI and Next.js. Details are in `docs/DATABASE.md`.
+
+`ffmpeg` install examples: `sudo apt install ffmpeg` or `brew install ffmpeg`. Docker Engine (or Docker Desktop) is required for the bundled database.
 
 A systemd unit for the API can be named `reelfire-backend` (for example `reelfire-backend.service`), running uvicorn from `backend/venv` on `127.0.0.1:8000`. ComfyUI should be started with `--listen 127.0.0.1`.
 
@@ -398,7 +426,7 @@ start.bat
 
 ### 🕘 ประวัติ (History)
 
-- เก็บทุกงานที่เสร็จ/ยกเลิก/ล้มเหลว ลง SQLite ถาวร
+- เก็บทุกงานที่เสร็จ/ยกเลิก/ล้มเหลว ลง PostgreSQL ถาวร
 - ย้ายเข้าโปรเจค · ลบรายการ
 - **ซิงก์อัตโนมัติจากทุกหน้า** — ไม่ต้องเปิดหน้าใดค้างไว้
 - **ซิงก์ย้อนหลัง** — ปิดเว็บตอนงานรัน พอเปิดใหม่จะบันทึกให้เอง
@@ -455,6 +483,8 @@ outputs/
 | อาการ | สาเหตุ / วิธีแก้ |
 |---|---|
 | `start.bat` บอก "ยังไม่ได้ติดตั้ง" | รัน `install.bat` ก่อน |
+| `Docker was not found` | ติดตั้ง Docker Desktop หรือตั้ง `DATABASE_URL` ไปที่ Postgres ที่มีอยู่แล้ว |
+| เว็บขึ้น database disconnected | รอ `docker compose ps` ให้ postgres เป็น healthy แล้วรัน `npx prisma migrate deploy` |
 | เปิดเว็บได้แต่ขึ้น backend ไม่พร้อม | เช็กหน้าต่าง `[H3 Backend]` ว่ามี error · เช็กว่าพอร์ต 8000 ไม่ถูกใช้ซ้ำ |
 | สร้างวิดีโอแล้วค้าง 0% | ComfyUI ไม่ได้เปิด หรือโมเดลไม่ครบ — ดู log ในหน้าต่าง backend |
 | `ไม่พบไฟล์เฟรมใน ComfyUI/input` | ไปหน้าเฟรม → กด "ส่งเข้า ComfyUI" ซ้ำ · ถ้าใช้ RunPod เช็กว่าอัปโหลดผ่าน |
@@ -483,7 +513,7 @@ outputs/
 
 ## Short-film compute API (/jobs)
 
-FastAPI stays a stateless compute service. It does not open the SQLite file. Next.js API routes and Prisma own persistence and the public film endpoints, and they call these routes on the same machine. Paths are relative to the shared `outputs/` directory (`videos/`, `frames/`, `films/`, `audio/`) or an absolute path that already lives under `outputs/` or the ComfyUI input folder.
+FastAPI stays a stateless compute service. It does not open PostgreSQL. Next.js API routes and Prisma own persistence and the public film endpoints, and they call these routes on the same machine. Paths are relative to the shared `outputs/` directory (`videos/`, `frames/`, `films/`, `audio/`) or an absolute path that already lives under `outputs/` or the ComfyUI input folder.
 
 Default scene size is **960×544 at 24 fps** (ResolutionSelector `0.5 MP`, `16:9 (Widescreen)`, `multiple` 16). H3 workflow `CreateVideo` nodes hardcode 24 fps, so `fps` on `generate-scene` is accepted and not applied. `POST /jobs/export` does honor `width`, `height`, and `fps`.
 
@@ -619,6 +649,6 @@ Based on **Ai-H3-Studio-Generator** by Ton (MIT). Upstream author credits:
 
 **Frontend** — Next.js 16 · React · TypeScript · Tailwind CSS · shadcn/ui · lucide-react · sonner · Framer Motion
 **Backend** — FastAPI · Uvicorn · Python 3.11
-**Database** — Prisma + SQLite
+**Database** — Prisma + PostgreSQL 16 (`docker compose up -d postgres`)
 **Engine** — ComfyUI · MiniMax H3 (FL2VA / REF2VA) · Pika H3 Flex LoRA · Gemma 4 VLM
 **Media** — FFmpeg / FFprobe
