@@ -15,9 +15,9 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 from app.core import config
+from app.core.internal_auth import InternalSecretMiddleware, require_secret_configured
 from app.routers import generations, jobs, llm, media, system, uploads, workflows
 from app.services.export_service import export_service
 from app.services.llm_service import llm_service
@@ -40,6 +40,8 @@ async def lifespan(app: FastAPI):
             - unload LLM ถ้ามีฟังก์ชัน unload
             - หยุด queue worker
     """
+    require_secret_configured()
+
     for folder in ("videos", "thumbnails", "frames", "films", "audio"):
         (config.OUTPUTS_DIR / folder).mkdir(parents=True, exist_ok=True)
 
@@ -79,19 +81,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# อนุญาตให้ Next.js เรียก backend นี้จากทุก origin ใน LAN
-# (localhost, 127.0.0.1, หรือ IP เครื่อง เช่น http://10.1.1.1:3000)
-#
-# Note:
-# - allow_origins=["*"] ต้องคู่กับ allow_credentials=False ตาม CORS spec
-# - แอปนี้ไม่ได้ใช้ cookie/auth ข้าม origin จึงไม่ต้องเปิด credentials
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# The browser never calls this process. Next.js sends X-Internal-Secret.
+app.add_middleware(InternalSecretMiddleware)
 
 # ลงทะเบียน router แต่ละระบบ
 app.include_router(system.router, prefix="/api/system", tags=["system"])
@@ -101,6 +92,12 @@ app.include_router(uploads.router, prefix="/api/uploads", tags=["uploads"])
 app.include_router(workflows.router, prefix="/api/workflows", tags=["workflows"])
 app.include_router(media.router, prefix="/api/media", tags=["media"])
 app.include_router(jobs.router, prefix="/jobs", tags=["jobs"])
+
+
+@app.get("/health", summary="Liveness probe")
+def health():
+    """Open on purpose. Reveals nothing about config, versions, or paths."""
+    return {"status": "ok"}
 
 
 @app.get("/", summary="หน้ารากของ backend")

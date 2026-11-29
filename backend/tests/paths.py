@@ -23,6 +23,8 @@ def _ensure_env() -> Path:
     os.environ["COMFYUI_OUTPUT_DIR"] = str(root / "comfy" / "output")
     os.environ["COMFYUI_MODE"] = "local"
     os.environ["COMFYUI_API_BASE_URL"] = "http://127.0.0.1:9"
+    os.environ["BACKEND_INTERNAL_SECRET"] = "test-internal-secret"
+    os.environ["JOBS_DB_PATH"] = str(root / "jobs.db")
 
     for folder in (
         outputs / "videos",

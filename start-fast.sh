@@ -58,7 +58,7 @@ echo "========================================"
   export PYTHONUNBUFFERED=1
   # shellcheck disable=SC1091
   source venv/bin/activate
-  exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-level info
+  exec uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level info
 ) &
 BACKEND_PID=$!
 

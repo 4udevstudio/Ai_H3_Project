@@ -69,7 +69,7 @@ if not "%ADMIN_EMAIL%"=="" if not "%ADMIN_PASSWORD%"=="" (
 
 REM ---- Start Backend ----
 REM PYTHONUNBUFFERED=1 ทำให้ print() แสดง log ทันที (ไม่ buffer)
-start "H3 Backend" cmd /k "title H3 Backend && cd /d "%~dp0backend" && set PYTHONUNBUFFERED=1 && call venv\Scripts\activate.bat && uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-level info"
+start "H3 Backend" cmd /k "title H3 Backend && cd /d "%~dp0backend" && set PYTHONUNBUFFERED=1 && call venv\Scripts\activate.bat && uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level info"
 
 REM ---- Build Frontend (ทุกครั้ง) ----
 echo [BUILD] กำลัง build frontend ใหม่...
