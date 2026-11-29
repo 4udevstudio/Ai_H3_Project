@@ -27,7 +27,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
 }
 
-import { BACKEND_URL } from '@/lib/backend'
+import { computeBaseUrl } from '@/lib/backend-server'
 
 export async function DELETE(
   _req: NextRequest,
@@ -49,7 +49,7 @@ export async function DELETE(
     const errors: string[] = []
     for (const p of pathsToDelete) {
       try {
-        const res = await fetch(`${BACKEND_URL}/api/media/delete`, {
+        const res = await fetch(`${computeBaseUrl()}/api/media/delete`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ path: p }),

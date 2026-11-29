@@ -35,7 +35,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  BACKEND_URL,
   cancelGeneration,
   checkBackendHealth,
   clearFinishedGenerations,
@@ -575,7 +574,7 @@ export function GenerationForm() {
     setError(null)
 
     if (!backendOk) {
-      const msg = 'FastAPI backend ยังไม่พร้อม กรุณาเปิด backend ที่ port 8000 ก่อน'
+      const msg = 'เซิร์ฟเวอร์สร้างวิดีโอยังไม่พร้อม กรุณาเปิด FastAPI ก่อน'
       setError(msg)
       toast.error(msg)
       return

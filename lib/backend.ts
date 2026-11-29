@@ -19,39 +19,25 @@
 
 import type { GenStatus } from '@/types'
 
+import { apiFetch as apiRequest, JobLimitError, SessionExpiredError } from '@/lib/api-client'
+
 /**
- * หา URL ของ FastAPI backend ตอน runtime
- *
- * ลำดับความสำคัญ:
- * 1. NEXT_PUBLIC_BACKEND_URL — ถ้าตั้งไว้ ใช้ค่านั้นเสมอ
- *    (กรณีพิเศษ เช่น reverse proxy / backend คนละเครื่อง)
- * 2. ถ้าเปิดใน browser → ใช้ hostname เดียวกับที่เปิดเว็บ + พอร์ต 8000
- *    เช่น เปิด http://10.1.1.1:3000 → backend = http://10.1.1.1:8000
- *    ทำให้แจก FC ได้โดยไม่ต้องแก้ env / build ใหม่เมื่อ IP เปลี่ยน
- * 3. ถ้ารันฝั่ง server (SSR) → fallback http://127.0.0.1:8000
- *
- * Note:
- * - ค่า env ต้องว่าง/ไม่ตั้ง เพื่อใช้โหมด runtime hostname
- * - backend ต้องเปิด --host 0.0.0.0 และ CORS รับ origin LAN
+ * Same-origin prefix. `/api/backend/[...path]` is proxied to FastAPI on the server.
+ * The browser must not call FastAPI (:8000) or ComfyUI (:8188).
  */
-function resolveBackendUrl(): string {
-  const fromEnv = (process.env.NEXT_PUBLIC_BACKEND_URL ?? '').trim()
+export const BACKEND_URL = '/api/backend'
 
-  if (fromEnv) {
-    return fromEnv.replace(/\/+$/, '')
+function rewriteDirectServiceUrl(value: string): string | null {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return null
   }
-
-  if (typeof window !== 'undefined') {
-    return `${window.location.protocol}//${window.location.hostname}:8000`
-  }
-
-  return 'http://127.0.0.1:8000'
+  if (url.port !== '8000' && url.port !== '8188') return null
+  const path = `${url.pathname}${url.search}`
+  return `${BACKEND_URL}${path.startsWith('/') ? path : `/${path}`}`
 }
-
-/**
- * URL ของ FastAPI backend ที่ใช้ทั่วทั้งแอป
- */
-export const BACKEND_URL = resolveBackendUrl()
 
 /**
  * โครงสร้างข้อมูลตอบกลับจาก /api/system/health
@@ -143,7 +129,7 @@ async function apiFetch<T>(
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
-    const response = await fetch(`${BACKEND_URL}${path}`, {
+    const response = await apiRequest(`${BACKEND_URL}${path}`, {
       ...init,
       signal: controller.signal,
       cache: 'no-store',
@@ -174,6 +160,8 @@ async function apiFetch<T>(
 
     return (await response.json()) as T
   } catch (error) {
+    if (error instanceof JobLimitError || error instanceof SessionExpiredError) throw error
+
     if (error instanceof Error && error.name === 'AbortError') {
       throw new Error(
         `Backend ไม่ตอบสนองภายใน ${Math.round(timeoutMs / 1000)} วินาที`
@@ -203,7 +191,7 @@ export async function checkBackendHealth(
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
-    const response = await fetch(`${BACKEND_URL}/api/system/health`, {
+    const response = await apiRequest(`${BACKEND_URL}/api/system/health`, {
       method: 'GET',
       signal: controller.signal,
       cache: 'no-store',
@@ -381,7 +369,7 @@ export async function uploadReferenceFiles(
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
-    const response = await fetch(`${BACKEND_URL}/api/uploads/references`, {
+    const response = await apiRequest(`${BACKEND_URL}/api/uploads/references`, {
       method: 'POST',
       body: formData,
       signal: controller.signal,
@@ -414,6 +402,8 @@ export async function uploadReferenceFiles(
     const data = (await response.json()) as UploadReferencesResponse
     return data.uploaded
   } catch (error) {
+    if (error instanceof JobLimitError || error instanceof SessionExpiredError) throw error
+
     if (error instanceof Error && error.name === 'AbortError') {
       throw new Error(
         `อัปโหลด reference ใช้เวลานานเกิน ${Math.round(timeoutMs / 1000)} วินาที`
@@ -449,7 +439,7 @@ export function getMediaUrl(mediaPath?: string | null): string | null {
   if (!value) return null
 
   if (/^https?:\/\//i.test(value)) {
-    return value
+    return rewriteDirectServiceUrl(value) ?? value
   }
 
   const normalized = value.replace(/^\/+/, '')
@@ -608,7 +598,7 @@ export function getFrameUrl(framePath?: string | null): string | null {
   const value = framePath.trim()
   if (!value) return null
 
-  if (/^https?:\/\//i.test(value)) return value
+  if (/^https?:\/\//i.test(value)) return rewriteDirectServiceUrl(value) ?? value
 
   const normalized = value.replace(/^\/+/, '')
   return `${BACKEND_URL}/api/system/frames/file?path=${encodeURIComponent(normalized)}`

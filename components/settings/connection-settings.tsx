@@ -20,11 +20,13 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { apiFetch, SessionExpiredError } from '@/lib/api-client'
 import { BACKEND_URL } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 
 type Mode = 'local' | 'remote'
 
+/** Stored for the backend's ComfyUI client. The browser never requests this URL. */
 const LOCAL_URL = 'http://127.0.0.1:8188'
 
 interface ConnectionSnapshot {
@@ -53,7 +55,7 @@ export function ConnectionSettings() {
 
   const load = React.useCallback(async () => {
     try {
-      const res = await fetch(`${BACKEND_URL}/api/system/connection`, { cache: 'no-store' })
+      const res = await apiFetch(`${BACKEND_URL}/api/system/connection`, { cache: 'no-store' })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = (await res.json()) as ConnectionSnapshot
 
@@ -62,7 +64,9 @@ export function ConnectionSettings() {
       // โหลดเข้าช่องเฉพาะตอนเป็น remote — ไม่เอา URL ของ local มาใส่
       setBaseUrl(data.is_remote ? data.base_url ?? '' : '')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'โหลดค่าการเชื่อมต่อไม่สำเร็จ')
+      if (!(err instanceof SessionExpiredError)) {
+        toast.error(err instanceof Error ? err.message : 'โหลดค่าการเชื่อมต่อไม่สำเร็จ')
+      }
     } finally {
       setLoading(false)
     }
@@ -95,7 +99,7 @@ export function ConnectionSettings() {
     setTesting(true)
     setTestResult(null)
     try {
-      const res = await fetch(`${BACKEND_URL}/api/system/connection/test`, {
+      const res = await apiFetch(`${BACKEND_URL}/api/system/connection/test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload()),
@@ -114,7 +118,7 @@ export function ConnectionSettings() {
   const handleSave = async () => {
     setSaving(true)
     try {
-      const res = await fetch(`${BACKEND_URL}/api/system/connection`, {
+      const res = await apiFetch(`${BACKEND_URL}/api/system/connection`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload()),
