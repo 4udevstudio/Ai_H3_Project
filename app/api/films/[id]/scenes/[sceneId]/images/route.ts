@@ -4,14 +4,14 @@ import { addSceneImage, addUploadedSceneImage, deleteSceneImage } from '@/lib/db
 import { DbError } from '@/lib/db/errors'
 import { errorResponse, readJson } from '@/lib/db/route'
 import { isRecord } from '@/lib/db/parse'
-import { getRequestUser } from '@/lib/request-user'
+import { requireRequestUser } from '@/lib/request-user'
 
 type Context = { params: Promise<{ id: string; sceneId: string }> }
 
 export async function POST(request: NextRequest, ctx: Context) {
   try {
     const { id, sceneId } = await ctx.params
-    const user = await getRequestUser(request)
+    const user = await requireRequestUser(request)
     const contentType = request.headers.get('content-type') ?? ''
     if (contentType.includes('multipart/form-data')) {
       const form = await request.formData()
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest, ctx: Context) {
 export async function DELETE(request: NextRequest, ctx: Context) {
   try {
     const { id, sceneId } = await ctx.params
-    const user = await getRequestUser(request)
+    const user = await requireRequestUser(request)
     const url = new URL(request.url)
     let imageId = url.searchParams.get('image_id') ?? url.searchParams.get('id')
 

@@ -79,6 +79,10 @@ next-env.d.ts
 # ========================================
 /lib/generated/prisma
 
+# FastAPI job queue. Not the app database.
+/backend/data/
+*.sqlite
+
 # ========================================
 # DATABASE (SQLite) — สำคัญที่สุด
 # มี prompt / โปรเจค / ประวัติ / ข้อมูลลูกค้าทั้งหมด

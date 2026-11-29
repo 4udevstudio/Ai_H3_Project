@@ -106,6 +106,10 @@ if exist ".env" (
     pause
     exit /b 1
   )
+  if not "%ADMIN_EMAIL%"=="" if not "%ADMIN_PASSWORD%"=="" (
+    echo [DB] create-admin from ADMIN_EMAIL
+    call npx tsx scripts/create-admin.ts --from-env
+  )
   echo [OK] schema updated
 ) else (
   echo [WARNING] ไม่พบ .env - ข้ามขั้นตอน prisma

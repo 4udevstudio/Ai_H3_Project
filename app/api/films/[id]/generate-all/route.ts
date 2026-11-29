@@ -3,14 +3,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { DbError } from '@/lib/db/errors'
 import { generateAll } from '@/lib/db/jobs'
 import { errorResponse } from '@/lib/db/route'
-import { getRequestUser } from '@/lib/request-user'
+import { requireRequestUser } from '@/lib/request-user'
 
 type Context = { params: Promise<{ id: string }> }
 
 export async function POST(request: NextRequest, ctx: Context) {
   try {
     const { id } = await ctx.params
-    const user = await getRequestUser(request)
+    const user = await requireRequestUser(request)
     const text = await request.text()
     const body = text.trim() ? JSON.parse(text) as unknown : {}
     const result = await generateAll(user, id, body)

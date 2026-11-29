@@ -41,12 +41,13 @@ There is no Next.js file route for these. An `http(s)` value already stored in a
 
 ## Auth hook
 
-`lib/request-user.ts` is the only integration point for the auth branch. `getRequestUser(req)` returns `null` today, which means auth is off and every row is visible. Replace that function body with `getCurrentUser()` from `lib/auth` (that file is not in this branch).
+`lib/request-user.ts` calls `getCurrentUser()` from `lib/auth.ts`. `getRequestUser(req)` returns `{id, role}` for a live session, or `null` when the cookie is missing, expired, or the account is disabled. Route handlers use `requireRequestUser`, which responds 401. Middleware only checks that the `h3_session` cookie is present.
 
 `ownerWhere(user)` filters `Project`, `Job`, and `FinalRender`:
 
-- `null` or `ADMIN`: no extra filter
+- `ADMIN`: no extra filter
 - `USER`: `userId = user.id`
+- `null`: matches nothing
 
 Scenes and scripts are loaded through a film that already passed that check. New films, jobs, and renders store `userId = user?.id` (`null` while auth is off).
 
@@ -384,9 +385,9 @@ npx prisma db seed
 
 `DATABASE_URL` in `.env.example` matches `docker-compose.yml`:
 
-`postgresql://reelfire:reelfirepassword@127.0.0.1:5432/reelfire?schema=public`
+`postgresql://reelfire:<POSTGRES_PASSWORD>@127.0.0.1:5432/reelfire?schema=public`
 
-That password is the local default only (`POSTGRES_PASSWORD` in Compose, otherwise `reelfirepassword`). Postgres is published on `127.0.0.1:5432` and is not reachable from other machines. Change `POSTGRES_PASSWORD` and the password inside `DATABASE_URL` together, and set `INTERNAL_API_SECRET`, before a Cloudflare Tunnel or any other non-local deploy. Leave `SEED_ADMIN_PASSWORD` empty unless you want to choose the first admin password yourself.
+Compose requires `POSTGRES_PASSWORD` from `.env`. There is no built-in password. `install.sh` and `install.bat` write a random one into `.env` when it is empty or still a placeholder, and point `DATABASE_URL` at it. Postgres is published on `127.0.0.1:5432`. Leave `SEED_ADMIN_PASSWORD` empty unless you want to choose the first admin password yourself. Login refuses `changeme` and passwords shorter than 8 characters. An empty `SEED_ADMIN_PASSWORD` does not block other logins.
 
 The seed is idempotent. It upserts the **Script breakdown** template, the admin user, and replaces the demo film **Harbor at Dusk** (3 ordered scenes plus a script) owned by that admin. It does not call FastAPI.
 

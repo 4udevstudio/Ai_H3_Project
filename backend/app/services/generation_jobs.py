@@ -102,6 +102,7 @@ def enqueue_scene(
     ref_images: list[str] | None = None,
     first_frame: str | None = None,
     last_frame: str | None = None,
+    user_id: str | None = None,
 ) -> str:
     """
     Copy shared images into the ComfyUI input folder and enqueue one scene.
@@ -178,6 +179,7 @@ def enqueue_scene(
         reference_names=reference_names or None,
         first_frame_name=first_name,
         last_frame_name=last_name,
+        user_id=user_id,
     )
     return str(snapshot["id"])
 

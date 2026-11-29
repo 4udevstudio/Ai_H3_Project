@@ -56,6 +56,10 @@ if [[ -f .env ]]; then
   ensure_postgres
   npx prisma generate
   npx prisma migrate deploy
+  if [[ -n "${ADMIN_EMAIL:-}" && -n "${ADMIN_PASSWORD:-}" ]]; then
+    echo "[DB] create-admin from ADMIN_EMAIL (password is not printed)"
+    npx tsx scripts/create-admin.ts --from-env
+  fi
 else
   echo "[WARN] .env is missing. Run ./install.sh if Prisma fails."
 fi

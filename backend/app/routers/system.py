@@ -32,7 +32,10 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Query
+from urllib.parse import urlparse as _urlparse
+
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import JSONResponse
 
 from app.core import config
 
@@ -61,11 +64,14 @@ def _fetch_url(url: str, timeout: float) -> tuple[int, str]:
     Returns:
         tuple of HTTP status code and response body text
     """
+    from app.services.comfyui_client import comfy_auth_headers
+
     request = urllib.request.Request(
         url,
         headers={
             "Accept": "application/json, text/html;q=0.9, */*;q=0.8",
-            "User-Agent": "MiniMax-H3-Studio-Backend/0.1",
+            "User-Agent": "ReelFire-API/0.1",
+            **comfy_auth_headers(),
         },
     )
 
@@ -329,33 +335,74 @@ class ConnectionPayload(_ConnBaseModel):
     auth_token: str | None = None
 
 
+def _public_connection() -> dict:
+    snap = dict(_conn_config.get_connection_snapshot())
+    for key in list(snap):
+        lowered = key.lower()
+        if "secret" in lowered or lowered in {"auth_token", "cf_access_client_id", "cf_access_client_secret"}:
+            snap.pop(key, None)
+    return snap
+
+
+def _require_admin(request: Request):
+    from app.services.access import actor_from
+
+    _user_id, is_admin = actor_from(request)
+    if not is_admin:
+        return JSONResponse(status_code=403, content={"error": "admin_only"})
+    return None
+
+
+def _checked_base_url(url: str | None) -> str | None:
+    if url is None:
+        return None
+    text = url.strip()
+    if text == "":
+        return ""
+    parsed = _urlparse(text)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("invalid_url")
+    return text.rstrip("/")
+
+
 @router.get("/connection", summary="ดูค่าการเชื่อมต่อปัจจุบัน")
 def get_connection() -> dict:
-    return _conn_config.get_connection_snapshot()
+    return _public_connection()
 
 
 @router.post("/connection", summary="บันทึกการเชื่อมต่อ (local / runpod)")
-def save_connection(payload: ConnectionPayload) -> dict:
-    snap = _conn_config.apply_connection_settings(
+def save_connection(payload: ConnectionPayload, request: Request):
+    denied = _require_admin(request)
+    if denied is not None:
+        return denied
+    try:
+        base_url = _checked_base_url(payload.base_url)
+    except ValueError:
+        return JSONResponse(status_code=400, content={"error": "invalid_url"})
+    _conn_config.apply_connection_settings(
         mode=payload.mode,
-        base_url=payload.base_url,
+        base_url=base_url,
         runpod_pod_id=payload.runpod_pod_id,
         auth_token=payload.auth_token,
         persist=True,
     )
-    return {"status": "ok", "connection": snap}
+    return {"status": "ok", "connection": _public_connection()}
 
 
 @router.post("/connection/test", summary="ทดสอบการเชื่อมต่อ (ไม่บันทึก)")
-def test_connection(payload: ConnectionPayload | None = None) -> dict:
+def test_connection(request: Request, payload: ConnectionPayload | None = None):
+    denied = _require_admin(request)
+    if denied is not None:
+        return denied
     old = _conn_config.get_connection_snapshot()
     old_token = _conn_config.COMFYUI_AUTH_TOKEN
 
     try:
         if payload is not None:
+            base_url = _checked_base_url(payload.base_url)
             _conn_config.apply_connection_settings(
                 mode=payload.mode,
-                base_url=payload.base_url,
+                base_url=base_url,
                 runpod_pod_id=payload.runpod_pod_id,
                 auth_token=payload.auth_token,
                 persist=False,
@@ -368,14 +415,16 @@ def test_connection(payload: ConnectionPayload | None = None) -> dict:
 
         return {
             "ok": True,
-            "connection": _conn_config.get_connection_snapshot(),
+            "connection": _public_connection(),
             "gpu": {
                 "name": gpu.get("name"),
                 "vram_total_mb": round(vram / 1024 / 1024, 1) if vram else None,
             },
         }
+    except ValueError:
+        return JSONResponse(status_code=400, content={"error": "invalid_url"})
     except Exception as exc:
-        return {"ok": False, "error": str(exc), "connection": _conn_config.get_connection_snapshot()}
+        return {"ok": False, "error": str(exc), "connection": _public_connection()}
     finally:
         if payload is not None:
             _conn_config.apply_connection_settings(
@@ -413,27 +462,23 @@ _FRAME_MEDIA_TYPES = {
 def serve_frame_file(
     path: str = _FrameQuery(..., description="relative path เช่น frames/xxx_last.jpg"),
 ):
-    raw = str(path or "").strip().replace("\\", "/").lstrip("/")
-    rel = _FramePath(raw)
+    from app.services.safe_paths import UnsafePath, resolve_under_outputs
 
-    if not raw or ".." in rel.parts:
-        raise _FrameHTTPException(status_code=400, detail="path ไม่ถูกต้อง")
+    try:
+        target = resolve_under_outputs(_frame_config.OUTPUTS_DIR, path, "frames")
+    except UnsafePath as exc:
+        raise _FrameHTTPException(status_code=400, detail="path ไม่ถูกต้อง") from exc
 
-    if not rel.parts or rel.parts[0] != "frames":
-        raise _FrameHTTPException(status_code=400, detail="รองรับเฉพาะไฟล์ใน frames/")
-
-    if rel.suffix.lower() not in _FRAME_SERVE_EXTENSIONS:
+    if target.suffix.lower() not in _FRAME_SERVE_EXTENSIONS:
         raise _FrameHTTPException(status_code=400, detail="นามสกุลไฟล์ไม่รองรับ")
 
-    root = _frame_config.OUTPUTS_DIR.resolve()
-    target = (root / rel).resolve()
-
-    if not target.is_relative_to(root) or not target.is_file():
+    raw = str(path or "").strip().replace("\\", "/")
+    if not target.is_file():
         raise _FrameHTTPException(status_code=404, detail=f"ไม่พบไฟล์เฟรม: {raw}")
 
     return _FrameFileResponse(
         target,
-        media_type=_FRAME_MEDIA_TYPES.get(rel.suffix.lower(), "application/octet-stream"),
+        media_type=_FRAME_MEDIA_TYPES.get(target.suffix.lower(), "application/octet-stream"),
         headers={"Cache-Control": "public, max-age=3600"},
     )
 

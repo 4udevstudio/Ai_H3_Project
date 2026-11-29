@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+import { errorResponse } from '@/lib/db/route'
+import { prisma } from '@/lib/prisma'
+import { ownerWhere, requireRequestUser } from '@/lib/request-user'
+
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
   try {
-    const project = await prisma.project.findUnique({ where: { id } })
+    const user = await requireRequestUser(req)
+    const project = await prisma.project.findFirst({ where: { id, ...ownerWhere(user) } })
     if (!project) return NextResponse.json({ error: 'ไม่พบโปรเจค' }, { status: 404 })
 
     const generations = await prisma.generation.findMany({
@@ -14,6 +18,6 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 
     return NextResponse.json(generations)
   } catch (error) {
-    return NextResponse.json({ error: 'ดึงงานไม่สำเร็จ', detail: (error as Error).message }, { status: 500 })
+    return errorResponse(error)
   }
 }

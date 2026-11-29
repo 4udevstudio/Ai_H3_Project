@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Start FastAPI on 0.0.0.0:8000 and the Next.js production server on 0.0.0.0:3000.
+# Start FastAPI on 127.0.0.1:8000 and the Next.js production server on 0.0.0.0:3000.
+# ComfyUI must be started with --listen 127.0.0.1. Neither API is published.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,15 +50,19 @@ echo "========================================"
 echo "  ReelFire"
 echo "  Web:      http://localhost:3000"
 echo "  LAN:      http://${LAN_IP}:3000"
-echo "  Backend:  http://${LAN_IP}:8000"
-echo "  Swagger:  http://${LAN_IP}:8000/docs"
-echo "  ComfyUI must be listening on port 8188"
+echo "  Backend:  http://127.0.0.1:8000 (local only)"
+echo "  Swagger:  http://127.0.0.1:8000/docs"
+echo "  ComfyUI:  start with --listen 127.0.0.1 --port 8188"
 echo "========================================"
 
 # shellcheck disable=SC1091
 source "$ROOT/scripts/ensure-postgres.sh"
 ensure_postgres
 npx prisma migrate deploy
+if [[ -n "${ADMIN_EMAIL:-}" && -n "${ADMIN_PASSWORD:-}" ]]; then
+  echo "[DB] create-admin from ADMIN_EMAIL (password is not printed)"
+  npx tsx scripts/create-admin.ts --from-env
+fi
 
 echo "[START] FastAPI"
 (
@@ -65,7 +70,7 @@ echo "[START] FastAPI"
   export PYTHONUNBUFFERED=1
   # shellcheck disable=SC1091
   source venv/bin/activate
-  exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-level info
+  exec uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level info
 ) &
 BACKEND_PID=$!
 

@@ -1,0 +1,13 @@
+# ReelFire — private ComfyUI tunnel on the GPU PC.
+# 4udevstudio By Firework.
+# ComfyUI listens on 127.0.0.1:8188 only.
+# Protect comfy.4udevstudio.com with Cloudflare Access and a Service Token.
+# Replace placeholders. Do not commit a real tunnel id, credentials file, or token.
+
+tunnel: <COMFYUI_TUNNEL_ID>
+credentials-file: <PATH-TO>/<COMFYUI_TUNNEL_ID>.json
+
+ingress:
+  - hostname: comfy.4udevstudio.com
+    service: http://localhost:8188
+  - service: http_status:404

@@ -15,12 +15,15 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.core import config
+from app.services.access import actor_from, can_see, job_limit_response
 from app.services.export_service import ExportRequestError, export_service
+from app.services.job_store import get as stored_job
+from app.services.job_store import public_view as stored_public_view
 from app.services.generation_jobs import GenerationRequestError, enqueue_scene, generation_public_view
 from app.services.queue_service import queue_service
 from app.services.script_scene_service import ScriptModelUnavailable, split_script
@@ -124,10 +127,14 @@ def script_to_scenes(payload: ScriptToScenesRequest) -> ScriptToScenesResponse |
 
 
 @router.post("/generate-scene", response_model=JobCreated)
-def generate_scene(payload: GenerateSceneRequest) -> JobCreated | JSONResponse:
+def generate_scene(payload: GenerateSceneRequest, request: Request) -> JobCreated | JSONResponse:
     """
     Enqueue one H3 scene. The existing generation queue runs jobs one at a time.
     """
+    user_id, _admin = actor_from(request)
+    limited = job_limit_response(user_id)
+    if limited is not None:
+        return limited
     try:
         job_id = enqueue_scene(
             prompt=payload.prompt,
@@ -140,6 +147,7 @@ def generate_scene(payload: GenerateSceneRequest) -> JobCreated | JSONResponse:
             ref_images=payload.ref_images,
             first_frame=payload.first_frame,
             last_frame=payload.last_frame,
+            user_id=user_id,
         )
     except GenerationRequestError as exc:
         return _error(400, str(exc))
@@ -148,8 +156,12 @@ def generate_scene(payload: GenerateSceneRequest) -> JobCreated | JSONResponse:
 
 
 @router.post("/export", response_model=JobCreated)
-def export_film(payload: ExportRequest) -> JobCreated | JSONResponse:
+def export_film(payload: ExportRequest, request: Request) -> JobCreated | JSONResponse:
     """Queue an ffmpeg assembly. Returns immediately with ``job_id``."""
+    user_id, _admin = actor_from(request)
+    limited = job_limit_response(user_id)
+    if limited is not None:
+        return limited
     try:
         job_id = export_service.submit(
             clips=[clip.model_dump() for clip in payload.clips],
@@ -158,6 +170,7 @@ def export_film(payload: ExportRequest) -> JobCreated | JSONResponse:
             width=payload.width,
             height=payload.height,
             fps=payload.fps,
+            user_id=user_id,
         )
     except ExportRequestError as exc:
         return _error(400, str(exc))
@@ -166,16 +179,27 @@ def export_film(payload: ExportRequest) -> JobCreated | JSONResponse:
 
 
 @router.get("/{job_id}", response_model=JobStatus)
-def get_job(job_id: str) -> JobStatus | JSONResponse:
-    """Status for a generation job or an export job."""
-    export_view = export_service.get(job_id)
-    if export_view is not None:
-        return JobStatus(**export_view)
-
+def get_job(job_id: str, request: Request) -> JobStatus | JSONResponse:
+    """Status for a generation or export job, scoped to the owner unless ADMIN."""
+    user_id, is_admin = actor_from(request)
     queued = queue_service.get_job(job_id)
     if queued is not None:
+        if not can_see(queued.get("user_id"), user_id, is_admin):
+            return _error(404, "job not found")
         return JobStatus(**generation_public_view(queued))
-
+    export_view = export_service.get(job_id)
+    if export_view is not None:
+        owner = None
+        with export_service._lock:
+            job = export_service._jobs.get(job_id)
+            if job is not None:
+                owner = job.user_id
+        if not can_see(owner, user_id, is_admin):
+            return _error(404, "job not found")
+        return JobStatus(**export_view)
+    stored = stored_job(job_id)
+    if stored is not None and can_see(stored.get("user_id"), user_id, is_admin):
+        return JobStatus(**stored_public_view(stored))
     return _error(404, "job not found")
 
 

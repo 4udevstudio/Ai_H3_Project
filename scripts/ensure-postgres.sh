@@ -32,6 +32,10 @@ is_stock_placeholder() {
 }
 
 ensure_postgres() {
+  if [[ -f .env ]]; then
+    node "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ensure-postgres-password.mjs"
+  fi
+
   local url="${DATABASE_URL:-}"
 
   if [[ -z "$url" && -f .env ]]; then

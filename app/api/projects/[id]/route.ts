@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+
+import { errorResponse } from '@/lib/db/route'
 import { prisma } from '@/lib/prisma'
+import { ownerWhere, requireRequestUser } from '@/lib/request-user'
 
 const MAX_NAME = 120
 const MAX_DESC = 1000
@@ -10,23 +13,27 @@ function normalizeText(v: string | null | undefined, max: number): string | null
   return t ? t.slice(0, max) : null
 }
 
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
   try {
-    const project = await prisma.project.findUnique({
-      where: { id },
+    const user = await requireRequestUser(req)
+    const project = await prisma.project.findFirst({
+      where: { id, ...ownerWhere(user) },
       include: { _count: { select: { generations: true } } },
     })
     if (!project) return NextResponse.json({ error: 'ไม่พบโปรเจค' }, { status: 404 })
     return NextResponse.json(project)
   } catch (error) {
-    return NextResponse.json({ error: 'ดึงโปรเจคไม่สำเร็จ', detail: (error as Error).message }, { status: 500 })
+    return errorResponse(error)
   }
 }
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
   try {
+    const user = await requireRequestUser(req)
+    const existing = await prisma.project.findFirst({ where: { id, ...ownerWhere(user) } })
+    if (!existing) return NextResponse.json({ error: 'ไม่พบโปรเจค' }, { status: 404 })
     const body = (await req.json()) as { name?: string; description?: string | null }
     const name = normalizeText(body.name, MAX_NAME)
     const description = normalizeText(body.description, MAX_DESC)
@@ -39,18 +46,20 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     const project = await prisma.project.update({ where: { id }, data, include: { _count: { select: { generations: true } } } })
     return NextResponse.json(project)
   } catch (error) {
-    return NextResponse.json({ error: 'แก้ไขโปรเจคไม่สำเร็จ', detail: (error as Error).message }, { status: 500 })
+    return errorResponse(error)
   }
 }
 
-export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
   try {
-    // ลบโปรเจค → generation ที่โยงอยู่จะ projectId=null (schema เป็น onDelete: Cascade แต่เราใช้ update แทนเพื่อเก็บ generation)
+    const user = await requireRequestUser(req)
+    const existing = await prisma.project.findFirst({ where: { id, ...ownerWhere(user) } })
+    if (!existing) return NextResponse.json({ error: 'ไม่พบโปรเจค' }, { status: 404 })
     await prisma.generation.updateMany({ where: { projectId: id }, data: { projectId: null } })
     await prisma.project.delete({ where: { id } })
     return NextResponse.json({ deleted: true })
   } catch (error) {
-    return NextResponse.json({ error: 'ลบโปรเจคไม่สำเร็จ', detail: (error as Error).message }, { status: 500 })
+    return errorResponse(error)
   }
 }

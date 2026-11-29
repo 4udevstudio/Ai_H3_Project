@@ -1,9 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
+
+import { errorResponse } from '@/lib/db/route'
 import { prisma } from '@/lib/prisma'
+import { ownerWhere, requireRequestUser, type RequestUser } from '@/lib/request-user'
+
+async function visibleGeneration(user: RequestUser, id: string) {
+  return prisma.generation.findFirst({
+    where: {
+      id,
+      ...(user.role === 'ADMIN' ? {} : { OR: [{ project: { userId: user.id } }, { projectId: null }] }),
+    },
+  })
+}
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
   try {
+    const user = await requireRequestUser(req)
+    const current = await visibleGeneration(user, id)
+    if (!current) return NextResponse.json({ error: 'ไม่พบรายการ' }, { status: 404 })
     const body = (await req.json()) as { projectId?: string | null }
 
     // projectId = null → นำออกจากโปรเจค
@@ -11,7 +26,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     let targetProjectId: string | null = null
 
     if (body.projectId !== undefined && body.projectId !== null) {
-      const p = await prisma.project.findUnique({ where: { id: body.projectId } })
+      const p = await prisma.project.findFirst({ where: { id: body.projectId, ...ownerWhere(user) } })
       if (!p) return NextResponse.json({ error: 'ไม่พบโปรเจคปลายทาง' }, { status: 404 })
       targetProjectId = p.id
     }
@@ -23,20 +38,20 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
     return NextResponse.json(updated)
   } catch (error) {
-    return NextResponse.json({ error: 'อัปเดตไม่สำเร็จ', detail: (error as Error).message }, { status: 500 })
+    return errorResponse(error)
   }
 }
 
-import { BACKEND_URL } from '@/lib/backend'
+import { backendFetch } from '@/lib/backend-server'
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   ctx: { params: Promise<{ id: string }> }
 ) {
   const { id } = await ctx.params
   try {
-    // 1) ดึงข้อมูลจาก Prisma เพื่อหา path ของไฟล์
-    const item = await prisma.generation.findUnique({ where: { id } })
+    const user = await requireRequestUser(req)
+    const item = await visibleGeneration(user, id)
     if (!item) {
       return NextResponse.json({ error: 'ไม่พบรายการ' }, { status: 404 })
     }
@@ -49,12 +64,16 @@ export async function DELETE(
     const errors: string[] = []
     for (const p of pathsToDelete) {
       try {
-        const res = await fetch(`${BACKEND_URL}/api/media/delete`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: p }),
-          signal: AbortSignal.timeout(10000),
-        })
+        const res = await backendFetch(
+          '/api/media/delete',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: p }),
+            signal: AbortSignal.timeout(10000),
+          },
+          user
+        )
         if (!res.ok) {
           const text = await res.text().catch(() => '')
           errors.push(`${p}: HTTP ${res.status} ${text}`)
